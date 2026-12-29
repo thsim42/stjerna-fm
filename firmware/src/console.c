@@ -402,8 +402,9 @@ static void con_exec(const char *p)
 static void cdc_task(void)                              /* main loop */
 {
     if (cdc.dtr && !con.dtr_seen) {
-        con_puts("\r\nFelucca ");
+        con_puts("\r\nStjerna-FM v" STJERNA_VERSION " (Felucca ");
         con_puts(FELUCCA_VERSION);
+        con_puts(")");
         con_puts(" console - 'help'\r\n> ");
     }
     con.dtr_seen = cdc.dtr;

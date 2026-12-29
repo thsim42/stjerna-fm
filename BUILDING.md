@@ -1,4 +1,6 @@
-# Building Felucca for the M-VAVE FM-1
+# Building Stjerna-FM for the M-VAVE FM-1
+
+Stjerna-FM is built the way Felucca is, so this page is Felucca's with the changes that matter here.
 
 This repository builds firmware for the FM-1 only. Host-side tests are development tools, not supported application platforms.
 
@@ -17,7 +19,7 @@ MIT) and the hardware layer (`firmware/bsp/`, [felucca-bsp](https://github.com/h
 with `--recurse-submodules`:
 
 ```
-git clone --recurse-submodules https://github.com/hugelton/Felucca.git
+git clone --recurse-submodules https://github.com/thsim42/stjerna-fm.git
 ```
 
 In a clone made without it, run `git submodule update --init` once. GitHub's "Download ZIP" and the source archives
@@ -46,6 +48,12 @@ it adds to a release leave `firmware/engines/` and `firmware/bsp/` empty; each r
       https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
   ```
 
+  Or fetch just those three files, checked against the expected hashes (what CI does):
+
+  ```
+  tools/get_sdk_files.sh            # installs to ~/fw-AC79_AIoT_SDK
+  ```
+
 - Node.js (optional, for the web tests).
 - Emscripten (optional, `emcc`: the browser demo, `web/emu/`).
 
@@ -60,10 +68,11 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
-`./build.sh --release 1.8.1` makes a release build: the package identity becomes `FM-1_918`
-and the version string `v1.8.1`; the package is `build/felucca-1.8.1.fwsc`, and
-`build/release-1.8.1/` holds what a release ships: the package, the app
-(`felucca-1.8.1-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
+Every build has the identity `FM-1_97853762` and the digits of `STJERNA_VERSION` in `firmware/src/stjerna.h`
+(`0.1` gives `FM-1_9785376201`). `./build.sh --release 0.1` makes a release build (the version must match
+`STJERNA_VERSION`): the package is `build/stjerna-fm-0.1.fwsc`, and
+`build/release-0.1/` holds what a release ships: the package, the app
+(`stjerna-fm-0.1-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
 
 Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`, `core.h` and `icons.c`):
@@ -138,8 +147,11 @@ does the same for the cost files.
 
 ## Install
 
-Use the web installer in Chrome or Edge:
-<https://hugelton.github.io/Felucca/webapp/installer/>. It installs the released package.
+See [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). To make the one-file installer page from your own build:
+
+```
+python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna-FM v0.1 (my build)" install.html
+```
 
 From the command line (needs `pip3 install mido python-rtmidi`):
 

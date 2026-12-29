@@ -1,42 +1,26 @@
-# Felucca
+# Stjerna-FM
 
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+Stjerna-FM is firmware for the **M-VAVE FM-1** pocket synthesizer. The goal: easy to use for beginners with no experience of synthesizers or making music.
 
-> Felucca is not actively maintained. I'm now developing [Fune](https://github.com/hugelton/Fune).
+**Where it stands: version 0.1, a plain base.** It plays and works exactly like [Felucca](https://github.com/hugelton/Felucca) 1.8.4, the open-source firmware it is built on, and only carries its own name, version and identity number. None of Stjerna-FM's own features are in it yet.
 
-Felucca is open-source custom synthesizer firmware for the **M-VAVE FM-1**.
+- **Install it:** [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). One file works on every FM-1, with the old or the new flash chip.
+- **Build it:** GitHub builds every push (`.github/workflows/build.yml`). To build it yourself: [BUILDING.md](BUILDING.md).
+- **Version:** `STJERNA_VERSION` in `firmware/src/stjerna.h`.
+- **Identity:** the FM-1 answers installers with `FM-1_97853762` (`FM-1_9`, then STJERNA on a phone keypad) and the version's digits: version 0.1 is `FM-1_9785376201`.
 
-The FM-1 is the only supported hardware target. This project does not provide, maintain, or accept requests for ports to other devices or software platforms.
+## Your saved work when you switch firmware
 
-## Install
+Back up first, with the firmware you are on now. Firmwares built on Felucca (Polka-FM too) share the same storage places on the FM-1: saving a project or a preset in Stjerna-FM can overwrite what another firmware kept there.
 
-**Stable release: 1.8.4.** Connect your FM-1 by USB and use the [web installer](https://hugelton.github.io/Felucca/) in Chrome or Edge. The installer offers a way back to the official V15 or V16 firmware. Back up your projects and presets before changing firmware.
+## Separate from Polka-FM
 
-**Newer FM-1 flash.** Some newer FM-1 units use UC25HQ80 flash (JEDEC ID `0xB36014`). 1.8.2 and later recognise it. On such a unit, 1.8.1 and earlier cannot start an update; see the [1.8.2 release notes](https://github.com/hugelton/Felucca/releases/tag/v1.8.2) for the way back through the official V15.
-
-## Project resources
-
-- [Web installer](https://hugelton.github.io/Felucca/)
-- [Web editor](https://hugelton.github.io/Felucca/webapp/editor/) ([source](https://github.com/hugelton/Felucca-WebApp))
-- [Try it in your browser](https://hugelton.github.io/Felucca/webapp/try/): a demo of the firmware, no FM-1 needed
-- [Manual and release notes](https://github.com/hugelton/Felucca/wiki/Home)
-- [Building from source](BUILDING.md)
-- [Issue tracker](https://github.com/hugelton/Felucca/issues)
-
-The firmware uses [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (MIT) for its built-in sound engines and [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) for the FM-1 hardware layer. Neither repository implies support for Felucca on other hardware.
-
-## Development and support
-
-Felucca focuses on the FM-1. Third-party modifications and ports are independent projects and are not tested or supported here. Contributions are considered at the maintainer's discretion; no development schedule or ongoing support is promised.
-
-Earlier ports to other platforms (a desktop with SDL2, a libretro core, PortMaster, the M5Stack CoreS3) are kept for research on the [research/platforms](https://github.com/hugelton/Felucca/tree/research/platforms) branch. They come with no guarantee or support; fork the repository to use them.
-
-Felucca is developed with the assistance of AI coding agents (code, tests, documentation, translation, maintenance). Design, features, sounds and direction are the maintainer's or the community's; no generative AI is used for music, icons or artwork. See [On AI-Assisted Development and Responsibility](https://github.com/hugelton/Felucca/discussions/166).
+Stjerna-FM and [Polka-FM](https://github.com/thsim42/Polka-FM) are two projects. Nothing done in this repository changes Polka-FM. The build and installer setup here was adapted from it.
 
 ## Credits and licence
 
-Felucca is free software under [GPL-3.0-only](LICENSE); the Hügelton Sample Pack is CC0 1.0. The engines and hardware layer retain their own licences. See [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
+Stjerna-FM is a modified version of Felucca 1.8.4 (changed from December 2026 on). Felucca is by Leo Kuroshita ([@kurogedelic](https://github.com/kurogedelic)), Hügelton Instruments, Copyright (C) 2026. Stjerna-FM is free software under the same licence, [GPL-3.0-only](LICENSE), with no warranty: whoever gets the firmware must also be able to get its source.
 
-M-VAVE and FM-1 are trademarks of their respective owners. Felucca is not affiliated with, endorsed by or supported by M-VAVE.
+It uses [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (MIT) for its sound engines and [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) for the FM-1's hardware. These and the other parts keep their own licences: see [CREDITS.md](CREDITS.md), [LICENSING.md](LICENSING.md) and [LICENSES/](LICENSES/).
 
-Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+Stjerna-FM is independent. It is not affiliated with or supported by Hügelton Instruments or M-VAVE; please don't report its problems to them. M-VAVE and FM-1 are trademarks of their respective owners.

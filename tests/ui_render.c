@@ -1674,8 +1674,8 @@ static void draw(int s)
         return;
     }
     if (s == S_SPLASH) {                          /* the power-on splash (main.c, before the UI): its lines, the version
-                                                   * shown FELUCCA_VERSION (run_tests.sh: src/felucca.c's) */
-        static const char WANT[] = "Felucca|" FELUCCA_VERSION "|H\xFCgelton Instruments|with community";
+                                                   * shown STJERNA_VERSION (src/stjerna.h) */
+        static const char WANT[] = STJERNA_NAME "|v" STJERNA_VERSION "|based on Felucca|H\xFCgelton Instruments";
         splash_seen[0] = 0;
         in_splash = 1;
         draw_splash();
@@ -1710,7 +1710,7 @@ static void draw(int s)
             nfind++;
         } else {
             static uint8_t said;
-            if (!said++) printf("ui_render: the splash shows the version " FELUCCA_VERSION " (FELUCCA_VERSION) and its lines\n");
+            if (!said++) printf("ui_render: the splash shows the version " STJERNA_VERSION " (STJERNA_VERSION) and its lines\n");
         }
         return;
     }
