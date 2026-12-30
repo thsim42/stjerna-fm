@@ -1,0 +1,122 @@
+# Build the firmware on every push and pull request, and keep the result as a downloadable artifact:
+#   stjerna-fm-<commit>.fwsc       the package (install with the page below or tools/fm1_install.py)
+#   install-stjerna-fm-<commit>.html  one-file installer page with the package inside (Chrome or Edge)
+#   stjerna-fm-<commit>-app.bin    the bare app, for debugging
+# On main, the installer page is also published to GitHub Pages: one permanent link, always the latest build
+# (https://thsim42.github.io/stjerna-fm/). That part is skipped while the repository is private (free GitHub plans have no
+# Pages for private repositories); once it is public it needs Settings > Pages > Source: GitHub Actions.
+# See INSTALL-TEST-BUILD.md for loading it onto an FM-1.
+name: build
+
+on:
+  push:                            # every branch; a pull request shows the run of its latest commit
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04          # x86-64: the JieLi toolchain runs natively, no Docker
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages (font and icon rasterising)
+        run: pip install Pillow fonttools
+
+      - name: Cache the JieLi toolchain and SDK files
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/fw-AC79_AIoT_SDK
+          key: jieli-${{ hashFiles('tools/get_toolchain.sh', 'tools/get_sdk_files.sh') }}
+
+      - name: JieLi toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/get_toolchain.sh
+
+      - name: JieLi AC79 SDK files
+        run: tools/get_sdk_files.sh
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Host tests of the installer page and the package
+        run: |
+          node tests/installer_progress_test.mjs
+          python3 tests/install_test.py
+          python3 tests/fm1pkg_test.py
+
+      - name: Name the files after the commit
+        id: name
+        run: |
+          short="${GITHUB_SHA::7}"
+          ver=$(sed -n 's/^#define STJERNA_VERSION "\(.*\)".*/\1/p' firmware/src/stjerna.h)
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          mkdir -p out
+          cp build/felucca.fwsc "out/stjerna-fm-$short.fwsc"
+          cp build/felucca.bin "out/stjerna-fm-$short-app.bin"
+          python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna-FM v$ver ($short)" "out/install-stjerna-fm-$short.html"
+          (cd out && sha256sum * > SHA256SUMS)
+          cp LICENSE LICENSING.md out/
+          cp -r LICENSES out/
+          {
+            echo "### Stjerna-FM v$ver build \`$short\`"
+            echo
+            echo "Download **stjerna-fm-$short** under *Artifacts* below, unzip it, and open \`install-stjerna-fm-$short.html\` in Chrome or Edge."
+            echo
+            echo '```'
+            cat out/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stjerna-fm-${{ steps.name.outputs.short }}
+          path: out/
+          retention-days: 30
+
+      - name: Installer site (main only)
+        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        run: |
+          mkdir -p site
+          cp "out/install-stjerna-fm-${{ steps.name.outputs.short }}.html" site/index.html
+          cp "out/stjerna-fm-${{ steps.name.outputs.short }}.fwsc" site/stjerna-fm-latest.fwsc
+          cp out/SHA256SUMS out/LICENSE out/LICENSING.md site/
+          cp -r out/LICENSES site/
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && !github.event.repository.private
+        with:
+          path: site/
+
+  pages:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: firmware
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
