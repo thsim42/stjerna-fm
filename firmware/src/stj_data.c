@@ -31,23 +31,29 @@ typedef struct {
     int8_t pan;
     uint8_t cho, dly, rev;
     uint8_t amp, drive;
+    uint8_t fm;                  /* FM6: the patch, STJ_FM[fm - 1] */
+    uint8_t soft;                /* struck this much softer (velocity): FM6 gets brighter with it */
 } stj_snd_t;
 
 typedef struct { const char *name; uint8_t kit; int8_t tune, tone, decay, snap; uint8_t lvl; const char *lane[4]; } stj_beat_t;
-typedef struct { const char *name; uint8_t snd, gate, shape; const char *pat; } stj_part_t;   /* gate: % of the last step */
+/* lo: the octave a triad is folded into starts at this MIDI note, 0 = as the guitars (52, single notes 45) */
+typedef struct { const char *name; uint8_t snd, gate, shape; const char *pat; uint8_t lo; } stj_part_t;   /* gate: % of the last step */
 
 enum { SN_ROCKBASS, SN_PUNKBASS, SN_DEEPBASS, SN_DARKBASS, SN_FUZZBASS,
        SN_DOOMBASS, SN_ROUNDBASS, SN_NEONBASS, SN_FUNKBASS, SN_SPACEBASS,
        SN_BIGGTR, SN_CRUNCHGTR, SN_CLEANGTR, SN_ORGAN, SN_PAD, SN_CHOIR, SN_WEIRDGTR,
        SN_DOOMGTR, SN_BOOGIEGTR, SN_NEON, SN_PARTYGTR, SN_NOISEGTR, SN_SURFGTR, SN_SCRATCH, SN_STARS,
        SN_SOLO, SN_LEADCLEAN, SN_SYNTH, SN_SIREN, SN_BUZZ,
-       SN_BLUES, SN_NEONLEAD, SN_LALA, SN_SCREAM, SN_SURFLEAD, SN_WAH, SN_UFO, SN_N };
+       SN_BLUES, SN_NEONLEAD, SN_LALA, SN_SCREAM, SN_SURFLEAD, SN_WAH, SN_UFO,
+       SN_FATBASS, SN_SNAPBASS, SN_SQUELCH, SN_WARMKEYS, SN_EPIANO, SN_BRASS, SN_GLASS, SN_PLUCKS, SN_STRINGS, SN_SUNRISE, SN_BELLS, SN_N };
 
 #define E_ANALOG 0
 #define E_VOICE 5
 #define E_TRIO 6
 #define E_WHEEL 7
 #define E_PHYS 9
+#define E_LADDER 3
+#define E_FM6 12
 #define STR 1                    /* PHYS MODEL: the plucked string */
 static const stj_snd_t STJ_SND[SN_N] = {
 /*                eng       e1..e8                               A   D    S    R   fe  mode      gl vib lvl pan ch  dl  rv  amp         drive */
@@ -93,6 +99,18 @@ static const stj_snd_t STJ_SND[SN_N] = {
 [SN_SURFLEAD]  = {E_PHYS,   {STR, 38, 84, 110, 18, 110, 0, 14},  0, 110, 127, 44, 0, V_MONO, 0, 0, 100, 24, 20, 64, 74, AMP_CRUNCH, 14},
 [SN_WAH]       = {E_ANALOG, {1, 0, 0, 0, 38, 84, 40, 50},  0, 52, 70, 24, 46, V_MONO, 0, 0, 106, 24, 0, 24, 20, AMP_CRUNCH, 20},
 [SN_UFO]       = {E_ANALOG, {3, 4, 30, 2, 90, 0, 10, 64},  50, 90, 120, 80, 0, V_LEGATO, 84, 6, 77, 16, 40, 80, 90, AMP_OFF, 0},
+/* the classic synth sounds. LADDER (eng_ladder.c): WAVE DTN SUB DEC CUT RES DRV AMT; FM6: the patch is STJ_FM[fm - 1] */
+[SN_FATBASS]   = {E_LADDER, {0, 9, 84, 44, 44, 52, 54, 62},      0,  70, 112, 24,  0, V_MONO,   18,  0, 109,  0,  0,  0,  4, AMP_OFF, 0},
+[SN_SNAPBASS]  = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_MONO,    0,  0, 102,  0,  0,  0,  4, AMP_OFF, 0, 3},
+[SN_SQUELCH]   = {E_LADDER, {0, 0, 20, 40, 32, 108, 64, 76},     0,  60, 110, 16,  0, V_LEGATO, 34,  0, 114,  0,  0, 22, 10, AMP_OFF, 0},
+[SN_WARMKEYS]  = {E_LADDER, {1, 11, 34, 90, 62, 30, 18, 22},    40,  92, 112, 74, 26, V_POLY,    0,  0,  92, -14, 44, 10, 50, AMP_OFF, 0},
+[SN_EPIANO]    = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_POLY,    0,  0,  90, 16, 56,  0, 30, AMP_OFF, 0, 1, 14},
+[SN_BRASS]     = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_POLY,    0,  0,  88, -6, 30, 14, 40, AMP_OFF, 0, 4},
+[SN_GLASS]     = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_POLY,    0,  0,  92,  0, 60, 24, 84, AMP_OFF, 0, 5},
+[SN_PLUCKS]    = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_POLY,    0,  0,  96,  0, 30, 50, 50, AMP_OFF, 0, 6},
+[SN_STRINGS]   = {E_LADDER, {0, 14, 0, 90, 92, 4, 6, 0},        62,  90, 122, 80,  0, V_POLY,    0,  0,  92,  0, 100, 0, 60, AMP_OFF, 0},
+[SN_SUNRISE]   = {E_LADDER, {1, 13, 70, 122, 88, 70, 14, -62},  34,  90, 124, 84,  0, V_POLY,    0,  0,  90,  0, 50, 14, 70, AMP_OFF, 0},
+[SN_BELLS]     = {E_FM6,    {0},                                 0,  64, 127, 60,  0, V_POLY,    0,  0,  96, 24, 30, 40, 66, AMP_OFF, 0, 2},
 };
 
 /* ------------------------------------------------------------- beats --- */
@@ -170,6 +188,9 @@ static const stj_part_t STJ_BASS[] = {
     {"Surf bass", SN_ROUNDBASS, 75, 0, "1-1-5-5-8-8-5-5-1-1-5-5-8-5-3-1-"},
     {"Funk bass", SN_FUNKBASS, 66, 0, "1..1..8.1..7.81.1..1..8.5..7.7.."},
     {"Space bass", SN_SPACEBASS, 100, 0, "1---------------1-------5-------"},
+    {"Fat bass", SN_FATBASS, 100, 0, "1--.1.1-8-.1..5.1--.1.1-8-.15-7-"},
+    {"Snap bass", SN_SNAPBASS, 100, 0, "1.11.8.17.5.1.8.1.11.8.17.5.3.5."},
+    {"Squelch bass", SN_SQUELCH, 100, 0, "1.181.1-8-1.7.8.1.181.5-8.1-3-5-"},
 };
 
 /* ------------------------------------------------------------ chords --- */
@@ -194,6 +215,13 @@ static const stj_part_t STJ_CHORD[] = {
     {"Surf guitar", SN_SURFGTR, 60, SHAPE_TRIAD, "..x...xx..x...x...x...xx..x.x.x."},
     {"Funk guitar", SN_SCRATCH, 50, SHAPE_TRIAD, "m.mxm.m.xmmxm.mmm.mxm.m.xm.xm.xm"},
     {"Stars", SN_STARS, 100, SHAPE_TRIAD, "1-----5-----8---3-----8-----5---"},
+    {"Warm synth", SN_WARMKEYS, 100, SHAPE_TRIAD, "x---------------"},
+    {"Electric piano", SN_EPIANO, 100, SHAPE_TRIAD, "x-----x---.x----x---..x-..x-x---", 57},
+    {"Neon brass", SN_BRASS, 100, SHAPE_TRIAD, "x--.x-.x-----...x--.x-.x--x-----", 55},
+    {"Glass pad", SN_GLASS, 100, SHAPE_TRIAD, "x---------------", 57},
+    {"Crystal plucks", SN_PLUCKS, 100, SHAPE_TRIAD, "1.5.8.3.5.8.3.5.8.5.3.8.5.3.5.8.", 57},
+    {"String machine", SN_STRINGS, 100, SHAPE_TRIAD, "x---------------", 64},
+    {"Slow sunrise", SN_SUNRISE, 100, SHAPE_TRIAD, "x-------------------------------"},
 };
 
 /* -------------------------------------------------------------- lead --- */
@@ -217,6 +245,7 @@ static const stj_part_t STJ_LEAD[] = {
     {"Surf twang", SN_SURFLEAD, 80, 0, "eeeeffffeeeeeeeeddddeeeeddddddddccccddddccccccccbbbbccccbbbbdddd"},
     {"Wah wah", SN_WAH, 60, 0, "1..1.7.8..5.7...1..1.7.8..8.7.5."},
     {"UFO", SN_UFO, 100, 0, "h-----------------------i-------d---------------g-------h-------"},
+    {"Bells", SN_BELLS, 100, 0, "h-----i-----k---j-----h---------f-----h-----i---h---------------"},
 };
 
 /* one-bar drum fills, taken in turn (the FX button) */
@@ -269,9 +298,18 @@ static const stj_mood_t STJ_MOOD[] = {
      {{8, 9, 7}, {4, 7, 12}, {9, 10, 6}, {13, 5, 7}}, 0},
 };
 #define STJ_NMOOD NELEM(STJ_MOOD)
-static const uint8_t STJ_COUNT[4] = {NELEM(STJ_BEAT), NELEM(STJ_BASS), NELEM(STJ_CHORD), NELEM(STJ_LEAD)};
+/* below the line in the Chords and Lead menus: one more choice, the arpeggio. It keeps the sound that was there; which
+ * way it goes and how fast is the ARP button's (stj_rq.arp, .speed) */
+enum { ARP_UP, ARP_DOWN, ARP_WAVE, ARP_SKIP, ARP_RANDOM, ARP_N };
+static const char *const STJ_ARP[ARP_N] = {"Up", "Down", "Wave", "Skip", "Random"};
+static const uint8_t STJ_REAL[4] = {NELEM(STJ_BEAT), NELEM(STJ_BASS), NELEM(STJ_CHORD), NELEM(STJ_LEAD)};   /* above it */
+static const uint8_t STJ_COUNT[4] = {NELEM(STJ_BEAT), NELEM(STJ_BASS), NELEM(STJ_CHORD) + 1u, NELEM(STJ_LEAD) + 1u};
+/* 0.3's new sounds belong to no mood: any start may bring one (first, how many) */
+static const uint8_t STJ_NEW[4][2] = {{0, 0}, {18, 3}, {20, 7}, {19, 1}};
 static const char *stj_name(uint32_t k, uint32_t i)   /* knob k's choice i; k 4: the moods */
 {
+    if (k < 4u && i >= STJ_REAL[k])
+        return "Stairs ARP";
     return k == 0u ? STJ_BEAT[i].name : k == 1u ? STJ_BASS[i].name : k == 2u ? STJ_CHORD[i].name
          : k == 3u ? STJ_LEAD[i].name : STJ_MOOD[i].name;
 }

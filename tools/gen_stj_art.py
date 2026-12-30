@@ -144,6 +144,35 @@ def again(g):                                             # back to the start: a
     g.poly([(1.5, 11.5), (14.5, 13.5), (6.5, 2.5)])
 
 
+# the stairs of the ARP button
+def steps(g, h, w=5.4):                                   # columns h (0..5 steps high) from the left
+    for i, v in enumerate(h):
+        x = 16 - len(h) * w / 2 + i * w
+        g.rr(x, 29 - v * 5.2, x + w + .1, 30, 0)
+
+
+def stairs_up(g): steps(g, (1, 2, 3, 4, 5))
+def stairs_down(g): steps(g, (5, 4, 3, 2, 1))
+def stairs_wave(g): steps(g, (1, 3, 5, 3, 1))
+def stairs_skip(g): steps(g, (1, 3, 2, 4, 3, 5), 5)
+
+
+def dice(g):
+    g.rr(3, 3, 29, 29, 6)
+    for x, y in ((10, 10), (22, 10), (16, 16), (10, 22), (22, 22)):
+        g.ell(x - 2.6, y - 2.6, x + 2.6, y + 2.6, 0)
+
+
+def house(g):                                             # a small room
+    g.poly([(16, 3), (30, 16), (2, 16)]); g.rr(6, 14, 26, 29, 1); g.rr(13, 19, 19, 29.5, 0, 0)
+
+
+def stars(g):                                             # out in space
+    for x, y, r in ((12, 18, 11), (25, 7, 6.5), (26, 26, 4.5)):
+        g.poly([(x + (r if i % 2 == 0 else r * .3) * math.cos(math.radians(i * 45 - 90)),
+                 y + (r if i % 2 == 0 else r * .3) * math.sin(math.radians(i * 45 - 90))) for i in range(8)])
+
+
 # the moods
 def bolt(g):                                              # Big Rock
     g.poly([(19, 1), (5, 18), (14.5, 18), (11, 31), (27, 12.5), (17.5, 12.5)])
@@ -215,9 +244,10 @@ def planet(g):                                            # Space
 
 
 ICONS = (("BEAT", drum), ("BASS", speaker), ("CHORD", guitar), ("LEAD", note), ("STAR", star), ("TEMPO", metronome),
-         ("AGAIN", again), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
+         ("AGAIN", again), ("UP", stairs_up), ("DOWN", stairs_down), ("WAVE", stairs_wave), ("SKIP", stairs_skip),
+         ("DICE", dice), ("ROOM", house), ("STARS", stars), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
          ("BLUES", shades), ("NIGHT", moon), ("PARTY", balloon), ("GARAGE", garage), ("SURF", wave), ("FUNK", disco),
-         ("SPACE", planet))                               # (from MOOD on: the moods in STJ_MOOD's order)
+         ("SPACE", planet))                               # (UP ..: ARP_UP ..; from MOOD on: the moods in STJ_MOOD's order)
 
 
 def c_bytes(name, b):

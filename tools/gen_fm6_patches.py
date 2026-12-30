@@ -121,6 +121,61 @@ PATCHES = [
 ]
 
 
+# Stjerna FM's own sounds (stj_data.c, stj_snd_t.fm: 1 = the first)
+STJ = [
+# electric piano: warm 1:1 body, a detuned second one, a short high tine
+voice("STJ EPIANO",5,[
+ op(r=(97,34,22,62),l=(99,82,0,0),ol=97,kvs=2,rs=2),
+ op(r=(96,44,26,60),l=(99,72,0,0),ol=82,kvs=5,rs=2,bp=51,rd=20),
+ op(r=(97,30,20,58),l=(99,86,0,0),ol=92,det=10,kvs=2,rs=2),
+ op(r=(99,60,34,60),l=(99,48,0,0),ol=70,fc=14,kvs=6,rs=3,bp=51,rd=26),
+ op(r=(97,32,20,58),l=(99,84,0,0),ol=84,det=4,kvs=1,rs=2),
+ op(r=(96,48,28,60),l=(99,66,0,0),ol=78,kvs=4,rs=2)],
+ fb=2,lfs=34,lfd=20,lfw=4,lpms=0),
+# bells: struck partials away from the harmonic row, each fading at its own speed
+voice("STJ BELLS",5,[
+ op(r=(99,34,22,28),l=(99,78,0,0),ol=96,kvs=1,rs=1),
+ op(r=(99,38,24,30),l=(99,68,0,0),ol=70,fc=3,ff=50,kvs=3,rs=1),
+ op(r=(99,38,25,30),l=(99,72,0,0),ol=88,det=10,kvs=1,rs=1),
+ op(r=(99,44,28,30),l=(99,58,0,0),ol=64,fc=3,ff=48,kvs=3,rs=1),
+ op(r=(99,52,34,40),l=(99,50,0,0),ol=66,fc=4,ff=6,det=5,kvs=2,rs=1),
+ op(r=(99,60,40,45),l=(99,40,0,0),ol=50,fc=7,ff=12,kvs=4,rs=1)],
+ fb=0,lpms=0),
+# snap bass: hard pick click on a hollow body, feedback buzz that falls away
+voice("STJ SNAPBS",5,[
+ op(r=(99,42,30,72),l=(99,88,72,0),ol=99,kvs=2),
+ op(r=(99,58,36,72),l=(99,72,54,0),ol=91,kvs=5),
+ op(r=(99,56,40,72),l=(99,66,40,0),ol=92,fc=2,det=8,kvs=2),
+ op(r=(99,66,46,72),l=(99,58,30,0),ol=89,fc=1,kvs=5),
+ op(r=(99,78,60,80),l=(99,20,0,0),ol=82,fc=3,kvs=4),
+ op(r=(99,76,60,80),l=(99,30,0,0),ol=84,fc=5,kvs=5)],fb=5,lpms=0),
+# brass: three detuned pairs, brightness blooms just after the attack
+voice("STJ BRASS",5,[
+ op(r=(74,46,34,62),l=(99,93,88,0),ol=97,kvs=1),
+ op(r=(58,48,34,60),l=(99,86,80,0),ol=89,kvs=3,bp=51,rd=18),
+ op(r=(72,46,34,62),l=(99,93,88,0),ol=95,det=11,kvs=1),
+ op(r=(55,48,34,60),l=(99,86,80,0),ol=87,kvs=3,bp=51,rd=18),
+ op(r=(72,46,34,62),l=(99,92,86,0),ol=93,det=3,kvs=1),
+ op(r=(60,50,34,60),l=(99,84,76,0),ol=85,kvs=2,bp=51,rd=18)],
+ fb=5,pr=(82,66,99,60),pl=(47,50,50,50),lpms=0),
+# glass pad: slow warm pair, slow octave pair whose colour drifts, a soft high shine
+voice("STJ GLASS",5,[
+ op(r=(46,30,25,38),l=(99,95,90,0),ol=95,det=4),
+ op(r=(36,28,22,38),l=(90,99,82,0),ol=70,det=9),
+ op(r=(42,30,25,36),l=(99,94,90,0),ol=90,det=11),
+ op(r=(30,24,22,36),l=(70,99,76,0),ol=68,fc=3,det=5),
+ op(r=(66,32,24,36),l=(99,82,72,0),ol=78,fc=4,det=9),
+ op(r=(70,36,24,36),l=(99,70,55,0),ol=62,fc=7,kvs=2)],fb=1,lfs=26,lfd=40,lpmd=4,lfw=4,lpms=2),
+# plucks: a short wooden knock and a glassy ring
+voice("STJ PLUCK",5,[
+ op(r=(99,46,30,46),l=(99,62,0,0),ol=97,kvs=2,rs=2),
+ op(r=(99,62,42,50),l=(99,42,0,0),ol=80,fc=3,kvs=5,rs=2),
+ op(r=(99,42,30,44),l=(99,58,0,0),ol=88,det=10,kvs=1,rs=2),
+ op(r=(99,70,46,50),l=(99,30,0,0),ol=78,fc=5,kvs=5,rs=2),
+ op(r=(99,56,40,50),l=(99,30,0,0),ol=80,fc=2,det=5,kvs=2,rs=2),
+ op(r=(99,74,50,55),l=(99,20,0,0),ol=74,fc=9,kvs=5,rs=3)],fb=3,lpms=0)]
+
+
 def c_rows(b):
     return ",\n".join("     " + ", ".join(f"{x:3d}" for x in b[i:i + 16]) for i in range(0, len(b), 16))
 
@@ -132,6 +187,9 @@ def main(path):
          f"static const uint8_t FM6_FACTORY[{len(PATCHES)}][128] = {{"]
     for name, v in PATCHES:
         L += [f"    {{/* {name} */", c_rows(pack(v)) + "},"]
+    L += ["};", f"static const uint8_t STJ_FM[{len(STJ)}][128] = {{"]
+    for v in STJ:
+        L += ["    {", c_rows(pack(v)) + "},"]
     L += ["};"]
     Path(path).write_text("\n".join(L) + "\n")
     print(f"fm6 patches: {len(PATCHES)} -> {path}")

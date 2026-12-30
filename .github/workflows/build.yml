@@ -1,7 +1,7 @@
 # Build the firmware on every push and pull request, and keep the result as a downloadable artifact:
-#   stjerna-fm-<commit>.fwsc       the package (install with the page below or tools/fm1_install.py)
-#   install-stjerna-fm-<commit>.html  one-file installer page with the package inside (Chrome or Edge)
-#   stjerna-fm-<commit>-app.bin    the bare app, for debugging
+#   stjerna-fm-<version>-<commit>.fwsc   the package (install with the page below or tools/fm1_install.py)
+#   install-stjerna-fm-<version>-<commit>.html  one-file installer page with the package inside (Chrome or Edge)
+#   stjerna-fm-<version>-<commit>-app.bin the bare app, for debugging
 # On main, the installer page is also published to GitHub Pages: one permanent link, always the latest build
 # (https://thsim42.github.io/stjerna-fm/). It needs a public repository and Settings > Pages > Source: GitHub Actions.
 # See INSTALL-TEST-BUILD.md for loading it onto an FM-1.
@@ -61,23 +61,23 @@ jobs:
           python3 tests/install_test.py
           python3 tests/fm1pkg_test.py
 
-      - name: Name the files after the commit
+      - name: Name the files after the version and the commit
         id: name
         run: |
           short="${GITHUB_SHA::7}"
           ver=$(sed -n 's/^#define STJERNA_VERSION "\(.*\)".*/\1/p' firmware/src/stjerna.h)
-          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "full=$ver-$short" >> "$GITHUB_OUTPUT"      # (the exact version, then the build)
           mkdir -p out
-          cp build/felucca.fwsc "out/stjerna-fm-$short.fwsc"
-          cp build/felucca.bin "out/stjerna-fm-$short-app.bin"
-          python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna FM v$ver ($short)" "out/install-stjerna-fm-$short.html"
+          cp build/felucca.fwsc "out/stjerna-fm-$ver-$short.fwsc"
+          cp build/felucca.bin "out/stjerna-fm-$ver-$short-app.bin"
+          python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna FM v$ver ($short)" "out/install-stjerna-fm-$ver-$short.html"
           (cd out && sha256sum * > SHA256SUMS)
           cp LICENSE LICENSING.md out/
           cp -r LICENSES out/
           {
             echo "### Stjerna FM v$ver build \`$short\`"
             echo
-            echo "Download **stjerna-fm-$short** under *Artifacts* below, unzip it, and open \`install-stjerna-fm-$short.html\` in Chrome or Edge."
+            echo "Download **stjerna-fm-$ver-$short** under *Artifacts* below, unzip it, and open \`install-stjerna-fm-$ver-$short.html\` in Chrome or Edge."
             echo
             echo '```'
             cat out/SHA256SUMS
@@ -86,7 +86,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: stjerna-fm-${{ steps.name.outputs.short }}
+          name: stjerna-fm-${{ steps.name.outputs.full }}
           path: out/
           retention-days: 30
 
@@ -94,8 +94,8 @@ jobs:
         if: github.ref == 'refs/heads/main' && !github.event.repository.private
         run: |
           mkdir -p site
-          cp "out/install-stjerna-fm-${{ steps.name.outputs.short }}.html" site/index.html
-          cp "out/stjerna-fm-${{ steps.name.outputs.short }}.fwsc" site/stjerna-fm-latest.fwsc
+          cp "out/install-stjerna-fm-${{ steps.name.outputs.full }}.html" site/index.html
+          cp "out/stjerna-fm-${{ steps.name.outputs.full }}.fwsc" site/stjerna-fm-latest.fwsc
           cp out/SHA256SUMS out/LICENSE out/LICENSING.md site/
           cp -r out/LICENSES site/
 
