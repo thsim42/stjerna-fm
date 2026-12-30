@@ -299,7 +299,7 @@ static const stj_mood_t STJ_MOOD[] = {
 };
 #define STJ_NMOOD NELEM(STJ_MOOD)
 /* below the line in the Chords and Lead menus: one more choice, the arpeggio. It keeps the sound that was there; which
- * way it goes and how fast is the ARP button's (stj_rq.arp, .twice) */
+ * way it goes and how fast is the ARP button's (stj_rq.arp, .speed) */
 enum { ARP_UP, ARP_DOWN, ARP_WAVE, ARP_SKIP, ARP_RANDOM, ARP_N };
 static const char *const STJ_ARP[ARP_N] = {"Up", "Down", "Wave", "Skip", "Random"};
 static const uint8_t STJ_REAL[4] = {NELEM(STJ_BEAT), NELEM(STJ_BASS), NELEM(STJ_CHORD), NELEM(STJ_LEAD)};   /* above it */

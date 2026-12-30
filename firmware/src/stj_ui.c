@@ -8,7 +8,8 @@
  * FX Fill, SCL Stutter, ENV Tape stop, LFO Lift. PLAY: start, stop; held: the big finish.
  * The keys show the notes of the part touched last (Bass, Chords, Lead); a press adds a note or takes it out.
  * OCT+: the training wheels, every note fits; OCT-: off, exactly the key pressed. ARP, while that part's choice is Stairs
- * ARP: the next way up and down the notes; held: double time and back.
+ * ARP: the next way up and down the notes; held: x2, x4 and back to x1.
+ * LFO's Lift waits for bar 1 of the four chords; only its light says so, one, two or three blinks for as many presses.
  * HOME: "Clear effects?", HOME again clears; held, KNOB 1..4 set the sound of each part, dark to bright, SELECT the room
  * the band plays in and ALGORITHM how much of it the part touched last gets.
  * A minute without a touch: the star, and the version and credits by turns. */
@@ -42,6 +43,7 @@ static struct {
     uint8_t part;                       /* the part touched last (stj_rq.part too): ALGORITHM is its volume */
     uint8_t room;                       /* the Room screen: a part, 4 the whole band */
     uint8_t play_dn, home_dn, arp_dn;           /* PLAY, HOME, ARP: 1 down, 2 down and done with (letting go does nothing) */
+    uint32_t lift_t;                    /* LFO pressed: its blinks count from here */
     uint32_t play_t, home_t, arp_t;            /* .. since */
     uint32_t touch;                     /* the last touch of anything */
     uint32_t t0, t;                     /* opened; the last turn */
@@ -213,7 +215,7 @@ static void su_home(void)
     }
     for (k = 0; k < 4u; k++) {
         uint32_t c = su_cur(k), guest = k == 3u && stj.guest, st = su_stairs(k), way = stj_rq.arp[k] % ARP_N;
-        uint32_t x2 = st && (stj_rq.twice >> k & 1u), mine = k && c && c == stj.cur[k] && stj_kb[k].lit != stj_kb[k].own;
+        uint32_t x2 = st ? stj_rq.speed[k] % 3u : 0u, mine = k && c && c == stj.cur[k] && stj_kb[k].lit != stj_kb[k].own;
         uint32_t keys = k == su.part && su_keys();
         uint16_t col = SU_COL[k];
         char t[40], u[40];
@@ -231,7 +233,7 @@ static void su_home(void)
         su_join(t, st ? "Stairs " : guest ? "You!" : stj_name(k, c), st ? STJ_ARP[way] : "");
         cv_text_on(52, 13, &AF_B, t, on ? SC_TEXT : SC_SOFT, SC_CARD);
         if (x2)
-            cv_text_r(230, 11, &AF_B, "x2", SC_STAR, SC_CARD);
+            cv_text_r(230, 11, &AF_B, x2 > 1u ? "x4" : "x2", SC_STAR, SC_CARD);
         else
             su_knobs(180, 17, k, col, SC_LOW, SC_CARD);
         cv_blit(0, SU_HEAD + k * SU_ROW);
@@ -240,7 +242,7 @@ static void su_home(void)
         su.msg = 0;
     on = stj_rq.act;
     on = ((on & STJ_FILL_B) || (stj.fill && !stj.end) ? 1u : 0u) | ((on & STJ_STUT_B) || stj.stut ? 2u : 0u) |
-         ((on & STJ_TAPE_B) || stj.tape ? 4u : 0u) | (stj_rq.lift || stj.up ? 8u : 0u) |
+         ((on & STJ_TAPE_B) || stj.tape ? 4u : 0u) | (stj.up ? 8u : 0u) |
          (su.part < 4u && su_stairs(su.part) ? 32u : 0u);
     if (su_new(6, su.msg ? 0x80000000u | ((uint32_t)(uintptr_t)su.msg & 0xFFFFFFFu) : (uint32_t)song.playing << 8 | on)) {
         static const char *const ACT[5][2] = {{"FX", "Fill"}, {"SCL", "Stutter"}, {"ENV", "Tape"}, {"LFO", "Lift"}, {"ARP", "Stairs"}};
@@ -377,10 +379,10 @@ static void su_volume(void)
         cv_blit(0, 70);
     }
 }
-/* ARP: the five ways up and down the notes, the one that plays filled; held: twice as fast */
+/* ARP: the five ways up and down the notes, the one that plays filled; held: x1, x2, x4 */
 static void su_arp(void)
 {
-    uint32_t p = su.part & 3u, way = stj_rq.arp[p] % ARP_N, x2 = stj_rq.twice >> p & 1u, i;
+    uint32_t p = su.part & 3u, way = stj_rq.arp[p] % ARP_N, x2 = stj_rq.speed[p] % 3u, i;
     uint16_t col = SU_COL[p];
     if (su_new(0, p)) {
         cv_begin(240, SU_TITLE, col);
@@ -402,8 +404,8 @@ static void su_arp(void)
     }
     if (su_new(2, x2)) {
         cv_begin(240, 80, SC_BG);
-        cv_text_in(0, 0, 240, &AF_L, x2 ? "x2" : "x1", x2 ? SC_STAR : SC_LOW, SC_BG);
-        cv_text_in(0, 54, 240, &AF_M, x2 ? "Hold ARP: normal speed" : "Hold ARP: double speed", SC_SOFT, SC_BG);
+        cv_text_in(0, 0, 240, &AF_L, x2 > 1u ? "x4" : x2 ? "x2" : "x1", x2 ? SC_STAR : SC_LOW, SC_BG);
+        cv_text_in(0, 54, 240, &AF_M, x2 > 1u ? "Hold ARP: back to x1" : "Hold ARP: faster", SC_SOFT, SC_BG);
         cv_blit(0, 158);
     }
 }
@@ -634,16 +636,20 @@ static void su_act(uint32_t a)
     stj_rq.act |= (uint8_t)a;
     fm1_irq_on();
 }
-static void su_lift(void)                                /* presses before the bar are counted; the fourth takes it back */
+static void su_lift(void)                                /* presses before bar 1 are counted; the fourth takes it back */
 {
-    static const char *const T[4] = {"No Lift", "Lift a little", "Lift more", "Lift the most"};
-    uint32_t v;
     if (!su_ready())
         return;
     fm1_irq_off();
-    v = stj_rq.lift = (stj_rq.lift + 1u) & 3u;
+    stj_rq.lift = (stj_rq.lift + 1u) & 3u;
     fm1_irq_on();
-    su_say(T[v]);
+    su.lift_t = fm1_ms;
+}
+/* the Lift that waits, on the LFO light: a blink a press, a pause, and again */
+static uint32_t su_lift_led(void)
+{
+    uint32_t n = stj_rq.lift, t = (fm1_ms - su.lift_t) % (n * 240u + 560u);
+    return t < n * 240u && t % 240u < 120u;
 }
 static int su_playable(void)                             /* are there keys to press? */
 {
@@ -745,18 +751,15 @@ static void stj_input(void)
             stj_rq.play = 2;
         su.play_dn = 0;
     }
-    if (su.arp_dn) {                                     /* ARP: let go, the next way; held, double time and back */
+    if (su.arp_dn) {                                     /* ARP: let go, the next way; held, x2, x4 and back */
         uint32_t p = su.part & 3u;
         int go = (rel & 1u << panel.btn[B_ARP]) != 0;
         su.t = fm1_ms;
         if (su.arp_dn == 1u && su_stairs(p) && (go || fm1_ms - su.arp_t >= SU_HOLD)) {
             if (go)
                 stj_rq.arp[p] = (uint8_t)((stj_rq.arp[p] + 1u) % ARP_N);
-            else {
-                fm1_irq_off();
-                stj_rq.twice ^= (uint8_t)(1u << p);
-                fm1_irq_on();
-            }
+            else
+                stj_rq.speed[p] = (uint8_t)((stj_rq.speed[p] + 1u) % 3u);
             su.arp_dn = 2;
             su_arp_open();
         }
@@ -809,7 +812,7 @@ static void stj_leds(void)
         fm1_led_dim_level(0);
     }
     for (k = 0; song.playing && k < 4u; k++)
-        led_put(on, panel.btn[FX[k]], busy >> k & 1u ? fast : beat && !stj.end);
+        led_put(on, panel.btn[FX[k]], k == 3u && stj_rq.lift ? su_lift_led() : busy >> k & 1u ? fast : beat && !stj.end);
     if (su_stairs(su.part & 3u)) {                       /* (works while stopped too: a steady glow then) */
         led_put(on, panel.btn[B_ARP], su.open == SUM_ARP ? fast : beat);
         led_put(mid, panel.btn[B_ARP], !song.playing);

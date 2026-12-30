@@ -247,18 +247,27 @@ int main(int argc, char **argv)
     check("HOME HOME: the mood, its tempo, volumes and sounds as made", su.open == SUM_NONE && i && song.g[G_BPM] == STJ_MOOD[1].bpm && stj.mood == 1 && song.playing);
     ms(2000);
     while (stj.step != 1) ms(5);
+    while ((stj.bar & 3u) != 1u || stj.step != 1) ms(5);
+    su.msg = 0;
     press(B_LFO);
     press(B_LFO);
+    check("LFO: nothing on the display while it waits", !su.msg && su.open == SUM_NONE);
     press(B_FX);
     ms(400);
     shot("15-lift-and-fill");
-    check("LFO twice: Lift more, waits for the bar; FX Fill", stj_rq.lift == 2 && !stj.up && stj.fill);
-    ms(2200);
+    check("LFO twice: waits for bar 1; FX Fill at once", stj_rq.lift == 2 && !stj.up && stj.fill);
+    i = led(LED(B_LFO), 1040 * 3);                 /* (two blinks and a pause: 1040 ms) */
+    check(".. its light: two blinks, a pause", i == 3 && led_n >= 11 && led_n <= 13);
+    {
+        uint32_t t = 0;
+        while (stj_rq.lift && t++ < 2000) ms(5);
+        check(".. it starts on bar 1", stj.up == 8 && !(stj.bar & 3u) && stj.step < 2);
+    }
     check(".. up 4 semitones", stj.up == 8 && !stj_rq.lift);
     for (k = 0; k < 4u; k++) press(B_LFO);
     check("LFO four times: taken back", !stj_rq.lift);
     check(".. LFO blinks fast", led(LED(B_LFO), 1000) == 3 && led_n > 10);
-    ms(8500);
+    ms(8600);
     check(".. and after four bars the Lift ends", !stj.up);
     while (stj.step != 1) ms(5);
     press(B_ENV);
@@ -326,15 +335,22 @@ int main(int argc, char **argv)
     press(B_ARP);
     ms(50);
     shot("17f-arp-skip");
-    check(".. Skip", stj_rq.arp[3] == ARP_SKIP && !stj_rq.twice);
+    check(".. Skip", stj_rq.arp[3] == ARP_SKIP && !stj_rq.speed[3]);
     hold(B_ARP, 700);
     shot("17g-arp-x2");
-    check("ARP held: double time, the same way", stj_rq.arp[3] == ARP_SKIP && stj_rq.twice == 8);
+    check("ARP held: x2, the same way", stj_rq.arp[3] == ARP_SKIP && stj_rq.speed[3] == 1 && !stj_rq.speed[2]);
     let(B_ARP);
-    check(".. letting go changes nothing", stj_rq.arp[3] == ARP_SKIP && stj_rq.twice == 8);
+    check(".. letting go changes nothing", stj_rq.arp[3] == ARP_SKIP && stj_rq.speed[3] == 1);
+    hold(B_ARP, 700);
+    shot("17i-arp-x4");
+    let(B_ARP);
+    check(".. held again: x4", stj_rq.arp[3] == ARP_SKIP && stj_rq.speed[3] == 2);
     ms(1700);
     shot("17h-stairs-x2");
     check(".. and the screen closes", su.open == SUM_NONE);
+    hold(B_ARP, 700);
+    let(B_ARP);
+    check(".. and again: back to x1", !stj_rq.speed[3]);
     press(B_ARP);
     press(B_ARP);
     check(".. Random, and round again", stj_rq.arp[3] == ARP_UP);

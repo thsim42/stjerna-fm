@@ -24,5 +24,5 @@ Every change is also built as a file of its own, before it reaches the page abov
 
 1. Sign in to GitHub and open the repository's [Actions tab](https://github.com/thsim42/stjerna-fm/actions/workflows/build.yml).
 2. Click the **build** run you want, with a green tick.
-3. Scroll down to **Artifacts** and click **stjerna-fm-xxxxxxx** (the code is the commit). Builds are kept for 30 days.
-4. Unzip the download and double-click `install-stjerna-fm-xxxxxxx.html`: the same installer, with that build inside it. If it doesn't open in Chrome or Edge, drag it onto a Chrome or Edge window.
+3. Scroll down to **Artifacts** and click **stjerna-fm-0.31-xxxxxxx** (the version, then the code of the build). Builds are kept for 30 days.
+4. Unzip the download and double-click `install-stjerna-fm-0.31-xxxxxxx.html`: the same installer, with that build inside it. If it doesn't open in Chrome or Edge, drag it onto a Chrome or Edge window.
