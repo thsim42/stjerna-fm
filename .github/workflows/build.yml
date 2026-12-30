@@ -55,8 +55,9 @@ jobs:
       - name: Build
         run: ./build.sh
 
-      - name: Host tests of the installer page and the package
+      - name: Host tests of the player, the screens, the installer page and the package
         run: |
+          sh tests/stj_test.sh
           node tests/installer_progress_test.mjs
           python3 tests/install_test.py
           python3 tests/fm1pkg_test.py
@@ -70,12 +71,12 @@ jobs:
           mkdir -p out
           cp build/felucca.fwsc "out/stjerna-fm-$short.fwsc"
           cp build/felucca.bin "out/stjerna-fm-$short-app.bin"
-          python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna-FM v$ver ($short)" "out/install-stjerna-fm-$short.html"
+          python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna FM v$ver ($short)" "out/install-stjerna-fm-$short.html"
           (cd out && sha256sum * > SHA256SUMS)
           cp LICENSE LICENSING.md out/
           cp -r LICENSES out/
           {
-            echo "### Stjerna-FM v$ver build \`$short\`"
+            echo "### Stjerna FM v$ver build \`$short\`"
             echo
             echo "Download **stjerna-fm-$short** under *Artifacts* below, unzip it, and open \`install-stjerna-fm-$short.html\` in Chrome or Edge."
             echo

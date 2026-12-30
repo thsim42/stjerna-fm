@@ -54,6 +54,8 @@
 #define FM1_CRASH_CTX_N 1u         /* chip/fm1_irq.h: the registers of the last crash only (80 B of .noinit; four would
                                     * not fit beside the project slots) */
 #include "stjerna.h"             /* the name and version shown on the screen */
+#define STJERNA 1                /* Stjerna FM's own player and screens (stj_*.c) in place of Felucca's sequencer and UI; the
+                                  * host tests of Felucca's own parts build without it */
 #ifndef FELUCCA_VERSION
 #define FELUCCA_VERSION "v1.8.4" /* the Felucca release this is built on: ABOUT, the console and the editor */
 #endif
@@ -135,4 +137,7 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 #endif
 #include "keytouch.c"           /* 1.8 AFTERTOUCH: the keys' pressure (MPL-2.0, from fm1-base) */
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
+#ifdef STJERNA
+#include "stj_ui.c"             /* the screens, knobs, buttons and LEDs, instead of ui_input / ui_leds / ui_draw */
+#endif
 #include "main.c"

@@ -822,6 +822,10 @@ static int32_t send_c[CTL], send_d[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_
  * perf_mute_sd) and passes DIST by (the spread of a distorted chord is its voices' clean difference). The sends
  * take b, mono, as before. SPRD 0, MONO or LEGATO: mix_part's own loop, bit for bit as before. The cost: a block's
  * clear and sum of spread_buf, the side and a wider mix loop, per part; per voice none (it picks its buffer) */
+#ifdef STJERNA
+#include "stj_data.c"             /* Stjerna FM: sounds, patterns, moods */
+#include "stj_amp.c"              /* Stjerna FM: the guitar amp */
+#endif
 static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_t n SM_DECL)
 {
     int32_t *d = SPREAD_BUF(t);
@@ -907,6 +911,9 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     if (T_SPREAD(t))
         mix_spread(t, b, n SM_ARG(sm));
     else {
+#ifdef STJERNA
+        stj_amp(t, b, n);
+#endif
         track_dist(t, b, n);
         if (t->p[P_ITYPE] | t->ins_run)
             track_insert(t, b, n);                      /* the INSERT (1.5): off, nothing */

@@ -31,7 +31,7 @@ static void fm1_fault(const fm1_crash_t *c)
     fm1_audio_stop();
     scr_wake_now();                                   /* (MENU > SCREEN OFF: the panel on first) */
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
-    draw_text_line(0, 8, 240, &AF_M, "FELUCCA CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
+    draw_text_line(0, 8, 240, &AF_M, STJERNA_NAME " crashed", UI_CRASH_INK, UI_CRASH_BG, 1);
     hexs(b, c->vec);
     draw_text_line(10, 40, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
     hexs(b, c->pc);
@@ -112,7 +112,14 @@ static void fm1_main(void)
     settings_init();
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
+#ifdef STJERNA
+    fx_lowcut = 0;                                      /* (settings another firmware saved: not ours) */
+    ui_prefs2 &= (uint8_t)~(PREF_CPU2_ON >> 16);        /* (one core: the amp is not made for two) */
+    stj_look();
+    stj_splash();                                       /* the star, ~1.5 s */
+#else
     draw_splash();                                      /* ui_draw.c (1.1.5) */
+#endif
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
         felucca_dbg.magic = DBG_MAGIC;
@@ -130,6 +137,9 @@ static void fm1_main(void)
     fm1_adc_init();
     panel_init();
     felucca_init();
+#ifdef STJERNA
+    stj_init(0);                              /* Big Rock, stopped */
+#endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
 #if FELUCCA_CPU2
@@ -155,8 +165,13 @@ static void fm1_main(void)
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
+#ifdef STJERNA
+    for (ms = 0; ms < 1300u; ms += 10u) {
+        fm1_wdt_feed();
+#else
     autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
+#endif
         fm1_delay_ms(10);
         master_poll();
     }
@@ -256,15 +271,29 @@ static void fm1_main(void)
         felucca_dbg.page = ui.page;
         felucca_dbg.home = ui.home;
         felucca_dbg.stage = 1;
+#ifdef STJERNA                                          /* (nothing is saved: other firmwares' projects stay as they are) */
+        stj_input();
+        felucca_dbg.stage = 2;
+        stj_leds();
+        if (ui.force)
+            su.force = 1;
+        ui.force = 0;
+        stj_draw(ui.uboot);
+#else
         ui_input();
         settings_poll();                              /* queued settings save: only while stopped */
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;
         ui_leds();
         ui_draw();
+#endif
         felucca_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */
+#ifdef STJERNA
+            stj_input();
+#else
             ui_input();
+#endif
 #if FELUCCA_OTA
             ed_service();                       /* editor replies without waiting for the next frame */
 #endif

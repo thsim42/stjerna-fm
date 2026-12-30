@@ -145,7 +145,7 @@ static int32_t menu_document(int32_t y, int draw)
         else y = menu_text(text, y, c->kind == MC_TITLE ? T_THEME : c->kind == MC_URL ? T_MID : T_TEXT, draw);
     }
     y = menu_text("LICENSES + SOURCE", y + 12, T_THEME, draw);
-    y = menu_text("Stjerna-FM, a modified Felucca: GPL-3.0-only", y, T_TEXT, draw);
+    y = menu_text("Stjerna FM, a modified Felucca: GPL-3.0-only", y, T_TEXT, draw);
     y = menu_text("github.com/thsim42/stjerna-fm", y, T_MID, draw);
     y = menu_text("Felucca: GPL-3.0-only; Felucca-Engines MIT; felucca-bsp MPL-2.0; the Sample Pack CC0", y, T_TEXT, draw);
     y = menu_text("Fonts and icons: their licences travel with the source and the release files.", y, T_TEXT, draw);
