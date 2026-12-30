@@ -15,54 +15,43 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "web"))
 import make_site  # noqa: E402  (same page, same checks as Felucca's published installer)
 
-# the progress: the check (to 8 %), then the FM-1 reading the image (to 45 %, it is quick). After that it writes its flash
-# and restarts without a word (~35 s), so once its requests have been quiet for 0.8 s the bar goes on at a steady pace by
-# the clock, easing off towards 97 % (the FM-1 never asks for the image's last bytes, so "the last block" cannot start
-# it). When the FM-1 is back and has reported its identity (fm1ota.js install / resume), the bar runs to 100 %. The log
-# lines carry the time since Install ("+21.4 s write 880"), to tune CREEP_S. Tested in tests/installer_progress_test.mjs
-STEP_JS = """let pct = 0;
+# the progress is the FM-1's own: it asks for everything it needs, block by block. First the check in the running firmware
+# (74 blocks, to 5 %), then the update loader (firmware/loader/ldr_core.c) reads the whole of flash.bin once to check it (to
+# 40 %) and its app area a second time, writing each 4 KB as it comes (to 95 %); then it restarts and reports its identity
+# (100 %). So the number stands still exactly when the FM-1 does. Nothing heard for 20 s: the page says so and offers to try
+# again (the loader asks again by itself every 5 s, three times, and then waits in update mode: both ends can start over).
+# The log carries the time since Install. Tested in tests/installer_progress_test.mjs
+STEP_JS = """const APP_LO = 0x4000, APP_HI = 0x93000, QUIET_MS = 20000;
+    let pct = 0, top = -1, second = false, phase = "", quiet = false, tStart = Date.now(), tLast = Date.now(), n = 0;
     const show = (v) => { pct = Math.max(pct, Math.min(100, v)); $("bar").value = pct; paint(pct); };
-    let creep = null, finish = null, quiet = null, wrote = false, tStart = Date.now(), tLast = Date.now();
-    const CREEP_S = 35;                                  /* the usual flash write + restart */
-    const QUIET_MS = 800;                               /* no request for this long while writing: the flash write */
-    const creepOn = () => {                              /* a steady pace after the reading: on to 97 %, easing off */
-      if (creep || finish) return;
-      const t0 = Date.now(), p0 = pct;              /* from where the bar stands: no jump */
-      creep = setInterval(() => {
-        if (!writing) { clearInterval(creep); creep = null; return; }
-        const x = (Date.now() - t0) / 1000 / CREEP_S;    /* 1 at the usual time; on past it, slower and slower */
-        show(p0 + (97 - p0) * (x < 0.8 ? x : 0.8 + 0.2 * (1 - Math.exp(-(x - 0.8) * 2))));
-      }, 100);
-    };
+    const stamp = () => `+${((Date.now() - tStart) / 1000).toFixed(1)} s`;
+    const watch = setInterval(() => {
+      if (!writing || phase === "done") { clearInterval(watch); return; }
+      const q = Date.now() - tLast;
+      if (phase === "reboot") show(95 + 4 * (1 - Math.exp(-q / 6000)));   /* (nothing to count here) */
+      if (q >= QUIET_MS && !quiet) { quiet = true; log(`${stamp()} nothing heard for 20 s (${phase})`); sayK("quiet"); }
+      document.body.classList.toggle("quiet", quiet);
+    }, 250);
     const step = (k, a, addr) => {
       if (k === "start") tStart = Date.now();
-      tLast = Date.now();
-      log(`+${((tLast - tStart) / 1000).toFixed(1)} s ${k} ${a ?? ""}`);
-      if (!quiet && k !== "done") quiet = setInterval(() => {   /* the FM-1 has gone quiet: it is writing its flash */
-        if (!writing) { clearInterval(quiet); quiet = null; return; }
-        if (wrote && Date.now() - tLast >= QUIET_MS) creepOn();
-      }, 100);
-      if (k === "start") { sayK("start"); show(1); }
-      if (k === "verify") { sayK("verify"); show(1 + 7 * Math.min(1, a / 74)); }
-      if (k === "loader") { sayK("loader"); show(8); }
+      if (quiet) log(`${stamp()} it goes on`);
+      if (k !== phase || quiet) sayK(k === "write" && second ? "write2" : k);
+      if (k !== phase || (k !== "write" && k !== "verify") || !(++n % 64)) log(`${stamp()} ${k} ${a ?? ""}`);
+      tLast = Date.now(); phase = k; quiet = false;
+      document.body.classList.remove("quiet");
+      if (k === "start") show(1);
+      if (k === "verify") show(1 + 4 * Math.min(1, a / 74));
+      if (k === "loader") show(5);
       if (k === "write") {
-        sayK("write"); wrote = true;
-        const f = Math.min(1, addr !== undefined ? (addr + 512) / image.length : (a * 512) / image.length);
-        if (!creep) show(8 + 37 * f);
-        if (f >= 1) creepOn();
+        if (!second && top >= APP_HI - 4096 && addr <= APP_LO + 4096) {   /* (flash.bin starts ~1 KB into the image) */
+          second = true; sayK("write2"); log(`${stamp()} checked, writing`);
+        }
+        top = Math.max(top, addr);
+        if (second) show(40 + 55 * Math.min(1, Math.max(0, addr + 512 - APP_LO) / (APP_HI - APP_LO)));
+        else show(8 + 32 * Math.min(1, (top + 512) / APP_HI));
       }
-      if (k === "reboot") { sayK("reboot"); creepOn(); }
-      if (k === "done") {
-        if (creep) { clearInterval(creep); creep = null; }
-        if (quiet) { clearInterval(quiet); quiet = null; }
-        if (finish) return;
-        const t0 = Date.now(), p0 = pct;
-        finish = setInterval(() => {                      /* the last bit, ~1.5 s */
-          const x = Math.min(1, (Date.now() - t0) / 1500);
-          show(p0 + (100 - p0) * x);
-          if (x >= 1) { clearInterval(finish); finish = null; sayK("done"); }
-        }, 50);
-      }
+      if (k === "reboot") show(95);
+      if (k === "done") show(100);
     };"""
 
 # the counter: a big 1-100 % number, and the star: a grey outline whose five rays fill with colour from the middle
@@ -74,7 +63,34 @@ PAINT_JS = """const paint = (pct) => {
     const r = $(`fill${i}`); r.setAttribute("y", -12 - h); r.setAttribute("height", h);
   }
   document.body.classList.toggle("full", pct >= 100);
+  document.title = document.body.classList.contains("run") ? `${Math.max(1, Math.floor(pct + 0.001))} % Stjerna FM` : "Stjerna FM";
 };
+/* the screen stays on while the page installs */
+let awake = null, current = null, retry = false;
+const keepAwake = async (on) => {
+  try {
+    if (!on) { const w = awake; awake = null; if (w) await w.release(); }
+    else if (navigator.wakeLock && document.visibilityState === "visible") awake = await navigator.wakeLock.request("screen");
+  } catch (_) {}
+};
+document.addEventListener("visibilitychange", () => {
+  if (!writing) return;
+  log(document.hidden ? "the page is no longer in front" : "the page is in front again");
+  if (!document.hidden) keepAwake(true);
+});
+$("retry").addEventListener("click", () => {
+  if (!writing || !current) return;
+  retry = true; current.stop(); document.body.classList.remove("quiet"); sayK("again");
+});
+$("copy").addEventListener("click", async () => {
+  const text = `${meta.version}\\n${navigator.userAgent}\\n${new Date().toISOString()}\\n${$("log").textContent}`;
+  try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; }
+  catch (_) {
+    const s = getSelection(); s.removeAllRanges(); const g = document.createRange(); g.selectNodeContents($("log")); s.addRange(g);
+    $("copy").textContent = "Selected: press Ctrl + C";
+  }
+  setTimeout(() => { $("copy").textContent = "Copy log"; }, 3000);
+});
 """
 
 CHANGES = [                                         # (in the script of web/index_pkg.html, each found exactly once)
@@ -83,7 +99,10 @@ CHANGES = [                                         # (in the script of web/inde
     ('done: "Done",', 'done: "Done! Unplug it if you like. Press PLAY, then turn a knob.",'),
     ('start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",',
      'start: "Here we go. Don\'t unplug!", verify: "Saying hello to the FM-1. Don\'t unplug!", '
-     'loader: "Getting ready. Don\'t unplug!", write: "Installing. Don\'t unplug!",'),
+     'loader: "Getting ready. Don\'t unplug!", write: "Checking the new version. Don\'t unplug!", '
+     'write2: "Installing. Don\'t unplug!", again: "Trying again...", ask: "If the browser asks about MIDI, say yes.", '
+     'quiet: "Nothing from the FM-1 for 20 seconds. Wait a little, or press Try again. If that does not help: unplug it, plug it in, and press Try again.", '
+     'busy: "The FM-1 is there, but something else is using it. Close other music programs and other tabs with this page, unplug the FM-1, plug it in again, and press Install again.",'),
     ('reboot: "Restarting",', 'reboot: "Almost there: the FM-1 is restarting. Don\'t unplug yet!",'),
     ('error: "Error: ",', 'error: "Something went wrong. Unplug the USB cable, plug it in again and press Install again. The details: ",'),
     ('denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",',
@@ -99,22 +118,24 @@ CHANGES = [                                         # (in the script of web/inde
     ("Official firmware cannot open Felucca music.", "Official firmware cannot open that music."),
     ("This Felucca does not support complete backups. Install the current Felucca first.",
      "The firmware on this FM-1 does not support complete backups. Install Stjerna FM first."),
-    ("say(`Felucca ${meta.version}`);", '$("ver").textContent = meta.version;'),
+    ("say(`Felucca ${meta.version}`);", '$("ver").textContent = meta.version; $("vbig").textContent = (/v([0-9][0-9.]*)/.exec(meta.version) || ["", ""])[1]; document.body.classList.add("ready");'),
     # Install pressed: the page counts; it stopped before 100 %: the button comes back
     ("""  if (writing) return;
   lockInstaller(true);
   let midi;
 """, """  if (writing) return;
   lockInstaller(true);
-  document.body.classList.remove("again", "full");
+  document.body.classList.remove("again", "full", "quiet");
   let midi, finished = false;
+  retry = false; sayK("ask");
 """),
     ("""  try {
     const up = new Updater(midi, log);
     const total""", """  document.body.classList.add("run");
   paint(0);
+  keepAwake(true);
   try {
-    const up = new Updater(midi, log);
+    const up = current = new Updater(midi, log);
     const total"""),
     ("""      sayK((await up.resume(image, step, meta.product)) ? "done" : "stopped");
     } else {
@@ -132,8 +153,11 @@ CHANGES = [                                         # (in the script of web/inde
 """, """    else sayK("error", e && e.message);
     log(String(e && e.stack || e));
   }
-  if (!finished) document.body.classList.add("again");
+  current = null; keepAwake(false);
+  document.body.classList.remove("quiet");
+  if (!finished && !retry) document.body.classList.add("again");
   lockInstaller(false);
+  if (!finished && retry) { retry = false; $("go").click(); }
 """),
     ("""const total = 74 + 1167;
     const step = (k, a) => {

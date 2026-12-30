@@ -10,11 +10,29 @@
 const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
 const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 const MAXDATA = 512;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Stjerna FM: a browser slows the timers of a page that is not in front (to one a second, later one a minute), and an
+// install waits 10 ms some 2,300 times. A worker's timers are not slowed, so every wait here asks one too; where there is
+// none (or it does not answer) the page's own timer does it.
+const clock = (() => {
+  const wait = new Map();
+  let worker = null, n = 0;
+  const due = (id) => { const w = wait.get(id); if (w) { wait.delete(id); clearTimeout(w.tm); w.f(); } };
+  try {
+    worker = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => setTimeout(() => postMessage(e.data[0]), e.data[1]);"], { type: "text/javascript" })));
+    worker.onmessage = (e) => due(e.data);
+    worker.onerror = () => { worker = null; };
+  } catch (_) { worker = null; }
+  return {
+    set(f, ms) { const id = ++n; wait.set(id, { f, tm: setTimeout(() => due(id), ms) }); if (worker) worker.postMessage([id, ms]); return id; },
+    clear(id) { const w = wait.get(id); if (w) { wait.delete(id); clearTimeout(w.tm); } },
+  };
+})();
+const sleep = (ms) => new Promise((r) => clock.set(r, ms));
+const OPEN_MS = 5000;                                  // a port that another program holds may never open
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 
 // errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
-// mismatch (detail: the identity the device reports), badreq
+// mismatch (detail: the identity the device reports), badreq, busy (a port that does not open), again (stop() was called)
 function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
 
 export function pack7(data) {
@@ -84,8 +102,8 @@ class Link {
   async read(ms) {
     if (!this.q.length) {
       let tm;
-      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = setTimeout(r, ms); })]);
-      clearTimeout(tm);
+      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = clock.set(r, ms); })]);
+      clock.clear(tm);
       this.waiter = null;
     }
     return this.q.shift() || null;
@@ -112,17 +130,31 @@ export class Updater {
   constructor(access, log) {
     this.access = access;
     this.log = log || (() => {});
+    this.stopped = false; this.stuck = false;
   }
+
+  // give up whatever runs: it ends with the code 'again' within a second or so. The device keeps its place: it asks
+  // again, or waits in update mode
+  stop() { this.stopped = true; }
+  check() { if (this.stopped) throw fail("again", "stopped by the person"); }
 
   // every in/out pair with the same port name that answers the handshake
   async find(filter) {
     const outs = [...this.access.outputs.values()];
+    this.stuck = false;
     for (const input of this.access.inputs.values()) {
+      this.check();
       if (input.state === "disconnected") continue;
       if (!/fm-1|felucca|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
       const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
       if (!output) continue;
-      try { await input.open(); await output.open(); } catch (_) { continue; }
+      try {
+        const late = {}, open = Promise.all([input.open(), output.open()]);
+        open.catch(() => {});
+        if (await Promise.race([open, sleep(OPEN_MS).then(() => late)]) === late) {
+          this.stuck = true; this.log(`${input.name}: the port does not open`); continue;
+        }
+      } catch (_) { this.stuck = true; this.log(`${input.name}: the port is taken`); continue; }
       const link = new Link(input, output);
       const id = await handshake(link, 2);
       if (id && (!filter || filter(id))) return { link, id, name: input.name };
@@ -136,6 +168,7 @@ export class Updater {
     while (Date.now() < end) {
       const dev = await this.find(filter);
       if (dev) return dev;
+      this.check();
       await sleep(1000);
     }
     return null;
@@ -147,6 +180,7 @@ export class Updater {
     let served = 0, last = Date.now();
     for (;;) {
       const pkt = await link.read(1000);
+      this.check();
       if (!pkt) {
         if (link.lost) return { served, finished: false, lost: true };
         if (Date.now() - last > idleMs) return { served, finished: false };
@@ -174,6 +208,7 @@ export class Updater {
   async install(image, product, onStep) {
     const step = onStep || (() => {});
     const dev = await this.find((id) => !IS_OTA(id));
+    if (!dev && this.stuck) throw fail("busy", "the FM-1 is there, but its port does not open");
     if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
     const [model] = product.split("_");
     if (dev.id.model !== model) { dev.link.close(); throw fail("model", `the device is ${dev.id.text}, the package is for ${product}`); }

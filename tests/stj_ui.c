@@ -12,8 +12,7 @@ static uint8_t fm1_led[FM1_NCOL], fm1_led_dim[FM1_NCOL], fm1_led_breath[FM1_NCOL
 static void fm1_irq_off(void) {}
 static void fm1_irq_on(void) {}
 static void led_pos_init(void) {}
-static void led_put(uint8_t *nl, uint32_t id, int on) { (void)nl; (void)id; (void)on; }
-static void led_clear(uint8_t *nl, uint32_t id) { (void)nl; (void)id; }
+static void led_put(uint8_t *nl, uint32_t id, int on) { if (on) nl[id >> 3] |= (uint8_t)(1u << (id & 7u)); }   /* (id: 0..40) */
 static int fm1_led_anim_on(void) { return 0; }
 static void fm1_led_dim_level(uint32_t l) { (void)l; }
 static uint32_t h_pressed, h_released;
@@ -90,6 +89,25 @@ static void hold(uint32_t b, uint32_t t) { uint32_t m = 1u << panel.btn[b]; fm1_
 static void let(uint32_t b) { uint32_t m = 1u << panel.btn[b]; fm1_in.buttons &= ~m; h_released |= m; ms(30); }
 static void press(uint32_t b) { uint32_t m = 1u << panel.btn[b]; fm1_in.buttons |= m; h_pressed |= m; ms(80); fm1_in.buttons &= ~m; h_released |= m; ms(30); }
 
+/* the LEDs, by eye: 0 dark, 1 always lit, 2 a steady glow, 3 changing; over n ms */
+static uint32_t led_n;                             /* .. how often it changed */
+static int led(uint32_t id, uint32_t n)
+{
+    uint32_t e = fm1_ms + n, seen = 0, was = 9;
+    for (led_n = 0; fm1_ms < e;) {
+        uint32_t v;
+        ms(15);
+        v = fm1_led[id >> 3] >> (id & 7u) & 1u ? 1u : (fm1_led_mid[id >> 3] | fm1_led_dim[id >> 3]) >> (id & 7u) & 1u ? 2u : 0u;
+        led_n += was != 9 && v != was;
+        was = v;
+        seen |= 1u << v;
+    }
+    return seen == 1u ? 0 : seen == 2u ? 1 : seen == 4u ? 2 : 3;
+}
+#define LED(b) panel.btn[b]
+static uint32_t lit_keys(void) { uint32_t k, m = 0; for (k = 0; k < 27u; k++) m |= (uint32_t)(fm1_led_mid[(14u + k) >> 3] >> ((14u + k) & 7u) & 1u) << k; return m; }
+static void key(uint32_t k) { fm1_in.notes = 1u << k; ms(80); fm1_in.notes = 0; ms(30); }
+
 int main(int argc, char **argv)
 {
     uint32_t k, i, was;
@@ -104,18 +122,26 @@ int main(int argc, char **argv)
     ms(50);
     shot("1-stopped");
     check("stopped after power-on, Big Rock", !song.playing && stj.mood == 0);
+    check("stopped: HOME and PLAY lit, the effect buttons and unused ones dark", led(LED(B_HOME), 1200) == 1 && led(LED(B_PLAY), 1200) == 1 &&
+          !led(LED(B_FX), 600) && !led(LED(B_SCL), 600) && !led(LED(B_ENV), 600) && !led(LED(B_LFO), 600) && !led(LED(B_ARP), 600) && !led(LED(B_GLO), 100) && !led(LED(B_SEQ), 100) && !led(LED(B_SAVE), 100) && !led(LED(B_REC), 100));
+    check(".. OCT+ lit, OCT- dark, the lead's notes on the keys", led(LED(B_OCTUP), 200) == 1 && !led(LED(B_OCTDN), 200) && lit_keys() == stj_kb[3].lit && lit_keys());
     press(B_FX);
     check("Fill while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj.fill);
     ms(2000);
     press(B_PLAY);
     ms(2100);
     check("PLAY starts", song.playing);
+    check("playing: PLAY green, HOME lit, ARP dark", led(LED_PLAY_GREEN, 1200) == 1 && led(LED(B_HOME), 1200) == 1 && !led(LED(B_ARP), 1200));
+    i = led(LED(B_FX), 4 * 60000u / (uint32_t)song.g[G_BPM]);
+    check(".. FX pulses on the beat", i == 3 && led_n >= 7 && led_n <= 9);
+    check(".. SCL, ENV, LFO too", led(LED(B_SCL), 1200) == 3 && led(LED(B_ENV), 1200) == 3 && led(LED(B_LFO), 1200) == 3);
     shot("2-playing");
     was = stj.cur[0];
     turn(EN_K1, 1);
     ms(300);
     check("the first click opens Beat and changes nothing", su.open == SUM_BEAT && su.sel == was && stj.cur[0] == was);
     shot("3-menu-just-opened");
+    check(".. Beat has no keys: OCT+, OCT- and the keys dark", !led(LED(B_OCTUP), 60) && !led(LED(B_OCTDN), 60) && !lit_keys());
     turn(EN_K1, 3);
     check("three clicks: three places on, nothing chosen yet", su.sel == was + 3u && stj.cur[0] == was);
     ms(700);
@@ -181,13 +207,25 @@ int main(int argc, char **argv)
     ms(2000);
     check(".. and it closes", su.open == SUM_NONE);
     hold(B_HOME, 100);
-    turn(EN_K1, -3);
+    turn(EN_K1, -9);
     turn(EN_K4, 6);
     ms(100);
     shot("13-sound");
-    check("HOME held + KNOB: the sound of a part", su.open == SUM_SOUND && stj_mix_set[0].tone == -3 && stj_mix_set[3].tone == 6);
+    check("HOME held + KNOB: the sound of a part", su.open == SUM_SOUND && stj_mix_set[0].tone == -9 && stj_mix_set[3].tone == 6);
     let(B_HOME);
-    check(".. letting go: closed, no question, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -3);
+    check(".. letting go: closed, no question, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -9);
+    hold(B_HOME, 100);
+    was = (uint32_t)song.g[G_BPM];
+    turn(EN_SELECT, 3);
+    ms(100);
+    shot("13b-room-band");
+    check("HOME held + SELECT: the band's room, not the tempo", su.open == SUM_ROOM && stj_space_set.band == 8 && song.g[G_BPM] == (int32_t)was);
+    turn(EN_ALGO, -4);
+    ms(100);
+    shot("13c-room-lead");
+    check(".. + ALGORITHM: the part touched last", su.open == SUM_ROOM && su.room == SUM_LEAD && stj_space_set.part[3] == 1 && stj_mix_set[3].vol == STJ_VOL_DEF);
+    let(B_HOME);
+    check(".. letting go: closed, no question", su.open == SUM_NONE);
     hold(B_HOME, 700);
     check("HOME held alone: the same screen", su.open == SUM_SOUND);
     let(B_HOME);
@@ -195,17 +233,17 @@ int main(int argc, char **argv)
     press(B_HOME);
     ms(300);
     shot("14-clear");
-    check("HOME pressed: the question, nothing cleared yet", su.open == SUM_CLEAR && stj_mix_set[0].tone == -3);
+    check("HOME pressed: the question, nothing cleared yet", su.open == SUM_CLEAR && stj_mix_set[0].tone == -9);
     ms(2000);
-    check(".. 2 s later: closed, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -3 && stj_mix_set[1].vol == STJ_VOL_DEF - 4u);
+    check(".. 2 s later: closed, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -9 && stj_mix_set[1].vol == STJ_VOL_DEF - 4u);
     press(B_HOME);
     press(B_FX);
-    check(".. another button: no, and it does its own thing", su.open == SUM_NONE && stj_mix_set[0].tone == -3 && (stj_rq.act & STJ_FILL_B || stj.fill));
+    check(".. another button: no, and it does its own thing", su.open == SUM_NONE && stj_mix_set[0].tone == -9 && (stj_rq.act & STJ_FILL_B || stj.fill));
     press(B_HOME);
     ms(500);
     press(B_HOME);
     ms(100);
-    for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k] && stj_mix_set[k].vol == STJ_VOL_DEF && !stj_mix_set[k].tone;
+    for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k] && stj_mix_set[k].vol == STJ_VOL_DEF && !stj_mix_set[k].tone && stj_space_set.part[k] == STJ_SPACE_DEF && stj_space_set.band == STJ_SPACE_DEF;
     check("HOME HOME: the mood, its tempo, volumes and sounds as made", su.open == SUM_NONE && i && song.g[G_BPM] == STJ_MOOD[1].bpm && stj.mood == 1 && song.playing);
     ms(2000);
     while (stj.step != 1) ms(5);
@@ -219,14 +257,16 @@ int main(int argc, char **argv)
     check(".. up 4 semitones", stj.up == 8 && !stj_rq.lift);
     for (k = 0; k < 4u; k++) press(B_LFO);
     check("LFO four times: taken back", !stj_rq.lift);
-    ms(4500);
-    check(".. and the Lift ends", !stj.up);
+    check(".. LFO blinks fast", led(LED(B_LFO), 1000) == 3 && led_n > 10);
+    ms(8500);
+    check(".. and after four bars the Lift ends", !stj.up);
     while (stj.step != 1) ms(5);
     press(B_ENV);
-    press(B_ARP);
-    check("ENV then ARP: the latest counts", (stj_rq.act & STJ_BAR_B) == STJ_STUT_B);
-    ms(2300);
-    check("ARP: Stutter", stj.stut);
+    press(B_SCL);
+    check("ENV then SCL: the latest counts", (stj_rq.act & STJ_BAR_B) == STJ_STUT_B);
+    check(".. SCL blinks fast while it waits", led(LED(B_SCL), 600) == 3 && led_n > 6);
+    ms(1700);
+    check("SCL: Stutter", stj.stut);
     ms(2200);
     check(".. ends", !stj.stut);
     while (stj.step != 1) ms(5);
@@ -236,23 +276,74 @@ int main(int argc, char **argv)
     check("ENV: Tape stop", stj.tape);
     ms(2200);
     check(".. ends, still playing", !stj.tape && song.playing);
-    fm1_in.notes = 0x20;
-    ms(300);
-    shot("17-you-play");
-    check("a key: you are the lead, and ALGORITHM's part", stj.guest && su.part == SUM_LEAD);
-    fm1_in.notes = 0;
-    ms(6000);
-    check(".. and the lead comes back", !stj.guest);
-    press(B_OCTUP);
-    check("OCT+: the keys higher", song.octave == 1);
+    turn(EN_K4, 1);
+    ms(4500);
+    {   /* the keys */
+        uint32_t own = stj_kb[3].lit, a, b;
+        for (a = 0; !(own >> a & 1u); a++) ;
+        for (b = 0; (own >> b & 1u) || !stj_fits(3, b); b++) ;
+        key(a);
+        check("a lit key: out of the pattern, its light goes", stj_kb[3].lit == (own & ~(1u << a)) && lit_keys() == stj_kb[3].lit);
+        key(b);
+        check("a dark key that fits: in", stj_kb[3].lit == ((own & ~(1u << a)) | 1u << b) && lit_keys() == stj_kb[3].lit);
+        shot("17-your-notes");
+        for (b = 0; stj_fits(3, b); b++) ;
+        key(b);
+        check("training wheels: a key that does not fit lights a neighbour that does", !(stj_kb[3].lit >> b & 1u));
+        press(B_OCTDN);
+        shot("17b-wheels-off");
+        check("OCT-: the wheels off, its light on", stj_rq.free && led(LED(B_OCTDN), 100) == 1 && !led(LED(B_OCTUP), 100));
+        key(b);
+        check(".. exactly the key pressed", stj_kb[3].lit >> b & 1u);
+        press(B_OCTUP);
+        check("OCT+: the wheels on, the crazy note moves", !stj_rq.free && !(stj_kb[3].lit >> b & 1u) && led(LED(B_OCTUP), 100) == 1);
+    }
     fm1_in.buttons = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
     ms(100);
     h_released = fm1_in.buttons;
     fm1_in.buttons = 0;
     ms(100);
-    check("OCT- and OCT+ together (update mode): no octave", song.octave == 1);
-    press(B_OCTDN);
-    check(".. then OCT- works as before", song.octave == 0);
+    check("OCT- and OCT+ together (update mode): nothing else", !stj_rq.free);
+    /* the stairs */
+    ms(2000);
+    press(B_ARP);
+    check("ARP without the stairs: a hint", su.msg && su.open == SUM_NONE && !stj_rq.arp[3]);
+    was = stj.snd[3];
+    turn(EN_K4, 1);
+    ms(250);
+    turn(EN_K4, 40);
+    ms(200);
+    shot("17c-menu-stairs");
+    ms(2300);
+    check("the last choice: Stairs ARP, the sound stays", stj_arp(3) && stj.snd[3] == was && !lit_keys());
+    ms(1700);
+    shot("17d-stairs");
+    check(".. ARP pulses", led(LED(B_ARP), 1500) == 3 && led_n < 10);
+    press(B_ARP);
+    shot("17e-arp");
+    check("ARP: the screen, the next way", su.open == SUM_ARP && stj_rq.arp[3] == ARP_DOWN);
+    press(B_ARP);
+    press(B_ARP);
+    ms(50);
+    shot("17f-arp-skip");
+    check(".. Skip", stj_rq.arp[3] == ARP_SKIP && !stj_rq.twice);
+    hold(B_ARP, 700);
+    shot("17g-arp-x2");
+    check("ARP held: double time, the same way", stj_rq.arp[3] == ARP_SKIP && stj_rq.twice == 8);
+    let(B_ARP);
+    check(".. letting go changes nothing", stj_rq.arp[3] == ARP_SKIP && stj_rq.twice == 8);
+    ms(1700);
+    shot("17h-stairs-x2");
+    check(".. and the screen closes", su.open == SUM_NONE);
+    press(B_ARP);
+    press(B_ARP);
+    check(".. Random, and round again", stj_rq.arp[3] == ARP_UP);
+    key(4); key(8); key(11);
+    check("keys: the stairs climb the lit ones", stj_count(stj_kb[3].lit) == 3);
+    turn(EN_K1, 1);
+    ms(4500);
+    key(4);
+    check("Beat's turn: a key says which knob", su.msg != 0);
     for (k = 0; k < 4u; k++) {
         static const uint8_t R[4] = {B_GLO, B_SEQ, B_SAVE, B_REC};
         ms(2000);
@@ -275,9 +366,9 @@ int main(int argc, char **argv)
     check("PLAY down: still playing", song.playing);
     let(B_PLAY);
     check("PLAY let go: it stops", !song.playing);
-    press(B_ARP);
+    press(B_SCL);
     press(B_LFO);
-    check("ARP, LFO while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj_rq.lift);
+    check("SCL, LFO while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj_rq.lift);
     hold(B_PLAY, 900);
     let(B_PLAY);
     check("PLAY held from a stop: it just starts", song.playing && !stj.end && !(stj_rq.act & STJ_END_B));

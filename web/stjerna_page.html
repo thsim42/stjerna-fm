@@ -25,6 +25,13 @@
   button:disabled { opacity: .35; cursor: default; }
   #go { font-size: 24px; font-weight: 700; padding: 14px 64px; }
   #go:hover:enabled { background: #000; color: #fff; }
+  #offer { display: none; font-size: 30px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; margin: 0 0 18px; }
+  .ready #offer { display: block; } .run #offer { font-size: 22px; margin: 0 0 6px; }
+  .full #offer { font-size: 34px; } .full #offer::after { content: " is on your FM-1"; }
+  #front { display: none; color: #a8a8a8; margin: 6px 0 0; font-size: 16px; } .run #front { display: block; }
+  .full #front, .again #front { display: none; }
+  #retry { display: none; font-size: 20px; font-weight: 700; padding: 10px 36px; margin-top: 14px; } .quiet #retry { display: inline-block; }
+  #retry:hover { background: #000; color: #fff; }
   #count { display: none; font-size: clamp(88px, 24vw, 132px); line-height: 1; font-weight: 800; letter-spacing: -.04em;
            font-variant-numeric: tabular-nums; }
   #count small { font-size: .45em; font-weight: 600; letter-spacing: 0; margin-left: .06em; color: #aaa; }
@@ -49,15 +56,18 @@
   <h1>Stjerna FM</h1>
   <p class="lead">A simple music machine for beginners.<br>Blow off some steam. Cause a little havoc.<br>No skills needed.</p>
   <div id="do">
+    <p id="offer">Version <span id="vbig"></span></p>
     <button id="go" disabled data-t="install"></button>
     <div id="count" aria-hidden="true"><span id="num">1</span><small>%</small></div>
     <p id="status" role="status"></p>
+    <p id="front">Keep this page in front until it says 100%.</p>
+    <button id="retry">Try again</button>
   </div>
   <progress id="bar" max="100" value="0"></progress>
   <ol>
     <li>Connect the FM-1 straight to your computer with a USB cable, and switch it on.</li>
     <li>Open this page in Chrome or Edge. Other browsers can't talk to the FM-1.</li>
-    <li>Press Install and say yes when the browser asks about MIDI. It takes about a minute. Leave the cable in until it says 100%.</li>
+    <li>Press Install and say yes when the browser asks about MIDI. It takes a minute or two. Leave the cable in and this page in front until it says 100%.</li>
   </ol>
   <footer>
     <p>The FM-1's screen goes dark while it installs and comes back by itself. One file for every FM&#8209;1, old and new.
@@ -73,6 +83,7 @@
     </details>
     <details>
       <summary>Technical log</summary>
+      <p><button id="copy">Copy log</button></p>
       <pre id="log"></pre>
     </details>
     <p>Use at your own risk. Stjerna FM is free software and comes with no warranty of any kind. To the extent the law
