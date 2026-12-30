@@ -1,0 +1,226 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Stjerna FM's player on the host: renders a little script to a WAV with the firmware's own sources, and checks it.
+ *   stj_render OUT.wav "WORD WORD .."
+ *     mood=N          the mood (with PLAY running: at the next bar)
+ *     beat= bass= chords= lead=N    a knob's choice
+ *     play stop home fill break loud end
+ *     keys=MASK       fm1_in.notes (hex), until the next keys=
+ *     bpm=N  bars=N   play on for N bars; beats=N; secs=N
+ *   stj_render --check     every pattern in every mood: notes in the harmony, levels, voices, the actions
+ * (build: see tests/stj_test.sh) */
+#define STJERNA 1
+#define main hostsim_main
+#include "hostsim.c"
+#undef main
+static FILE *W;
+static uint32_t frames, vmax, clips;
+static int32_t pk;
+static double sq, psq;                             /* psq, ppk: the mix before the limiter */
+static int32_t ppk;
+static uint64_t ns;
+static void run(uint32_t blocks)
+{
+    while (blocks--) {
+        int32_t o[2 * CTL];
+        uint32_t i, b;
+        uint64_t t0 = now_ns();
+        mix_block(o, CTL);
+        ns += now_ns() - t0;
+        b = busy_now();
+        vmax = b > vmax ? b : vmax;
+        for (i = 0; i < CTL; i++) {
+            int32_t l = mix_l[i] + wet[i], r = mix_r[i] + wet[i], a = abs(l) > abs(r) ? abs(l) : abs(r);
+            ppk = a > ppk ? a : ppk;
+            psq += (double)l * l + (double)r * r;
+        }
+        for (i = 0; i < 2 * CTL; i++) {
+            int32_t a = abs(o[i]);
+            pk = a > pk ? a : pk;
+            clips += a >= 32700;
+            sq += (double)o[i] * o[i];
+        }
+        if (W)
+            for (i = 0; i < CTL; i++)
+                wav_put(W, o[2 * i], o[2 * i + 1]);
+        frames += CTL;
+    }
+}
+static void steps(uint32_t n)                      /* to the start of the n-th next step */
+{
+    while (n--) {
+        uint32_t s = stj.step, guard = 40000;
+        do run(1); while (stj.step == s && song.playing && --guard);
+        if (!song.playing) { run(n * 4000 / CTL); return; }
+    }
+}
+static void reset_meters(void) { frames = vmax = clips = 0; pk = ppk = 0; sq = psq = 0; ns = 0; }
+static double pre_db(void) { return 20 * log10(sqrt(psq / (2.0 * frames + 1)) / 32768 + 1e-9); }
+static double rms_db(void) { return 20 * log10(sqrt(sq / (2.0 * frames + 1)) / 32768 + 1e-9); }
+static void boot(void)
+{
+    host_tracks_init();
+    memset(&stj, 0, sizeof stj);
+    memset(trk[0].v, 0, sizeof trk[0].v); memset(trk[1].v, 0, sizeof trk[1].v);
+    memset(trk[2].v, 0, sizeof trk[2].v); memset(trk[3].v, 0, sizeof trk[3].v);
+    song.playing = 0;
+    lim_env = LIM_T;
+    rev_clear();
+    song.g[G_RTYPE] = 2;
+    stj_init(0);
+}
+static int word(const char *w)
+{
+    static const char *const K[4] = {"beat", "bass", "chords", "lead"};
+    const char *e = strchr(w, '=');
+    long v = e ? strtol(e + 1, 0, strncmp(w, "keys", 4) ? 10 : 16) : 0;
+    uint32_t k;
+    for (k = 0; k < 4u; k++)
+        if (e && !strncmp(w, K[k], strlen(K[k])) && w + strlen(K[k]) == e) { stj_rq.pick[k] = (uint8_t)v; return 1; }
+    if (!strncmp(w, "mood=", 5)) stj_rq.mood = (uint8_t)v;
+    else if (!strcmp(w, "play")) { stj_rq.play = 1; run(1); }
+    else if (!strcmp(w, "stop")) { stj_rq.play = 2; run(1); }
+    else if (!strcmp(w, "home")) { stj_rq.home = 1; run(1); }
+    else if (!strcmp(w, "fill")) stj_rq.act |= STJ_FILL_B;
+    else if (!strcmp(w, "break")) stj_rq.act |= STJ_BREAK_B;
+    else if (!strcmp(w, "loud")) stj_rq.act |= STJ_LOUD_B;
+    else if (!strcmp(w, "end")) stj_rq.act |= STJ_END_B;
+    else if (!strncmp(w, "keys=", 5)) fm1_in.notes = (uint32_t)v;
+    else if (!strncmp(w, "bpm=", 4)) song.g[G_BPM] = (int16_t)v;
+    else if (!strncmp(w, "steps=", 6)) steps((uint32_t)v);
+    else if (!strncmp(w, "beats=", 6)) steps(4u * (uint32_t)v);
+    else if (!strncmp(w, "bars=", 5)) steps(16u * (uint32_t)v);
+    else if (!strncmp(w, "secs=", 5)) run((uint32_t)v * FS / CTL);
+    else { fprintf(stderr, "stj_render: %s?\n", w); return 0; }
+    return 1;
+}
+
+/* ---------------------------------------------------------------- checks --- */
+static int bad;
+static void ok(int c, const char *fmt, uint32_t a, uint32_t b, uint32_t m)
+{
+    if (!c) { bad++; printf("FAIL "); printf(fmt, a, b, m); printf("\n"); }
+}
+static int in_harmony(int32_t q, uint32_t k)
+{
+    const stj_mood_t *m = &STJ_MOOD[stj.mood];
+    const stj_chord_t *h = stj_chord();
+    int32_t d = ((q - m->home * 2) % 24 + 24) % 24, c = ((d - h->root) % 24 + 24) % 24;
+    uint32_t i;
+    if (c == 0 || c == h->third || c == h->fifth) return 1;
+    for (i = 0; k == 3u && i < m->nrung; i++) if (m->rung[i] == d) return 1;
+    return 0;
+}
+static int check(void)
+{
+    uint32_t m, k, i, j, s;
+    double lo = 0, hi = -99;
+    for (k = 0; k < 4; k++) for (i = 0; i < STJ_COUNT[k]; i++) {      /* the data's shape */
+        for (j = 0; j < (k ? 1u : 4u); j++) {
+            const char *p = !k ? STJ_BEAT[i].lane[j] : (k == 1 ? STJ_BASS : k == 2 ? STJ_CHORD : STJ_LEAD)[i].pat;
+            uint32_t n = stj_len(p);
+            ok(n == 16 || n == 32 || n == 64, "pattern %u/%u: %u steps", k, i, n);
+            ok(k || n == stj_len(STJ_BEAT[i].lane[0]), "beat lanes %u/%u uneven %u", k, i, n);
+        }
+        ok(stj_len(stj_name(k, i)) <= 14u, "name %u/%u long %u", k, i, 0);
+    }
+    for (i = 0; i < 3; i++) for (j = 0; j < 4; j++) ok(stj_len(STJ_FILL[i][j]) == 16, "fill %u/%u%u", i, j, 0);
+    for (m = 0; m < STJ_NMOOD; m++)
+        for (k = 1; k < 4; k++)
+            for (i = 1; i < STJ_COUNT[k]; i++) {       /* each part alone: its notes, its level */
+                uint32_t notes = 0;
+                boot(); stj_rq.mood = (uint8_t)m; run(1);
+                for (j = 0; j < 4; j++) stj_rq.pick[j] = j == k ? (uint8_t)i : 0;
+                run(8); reset_meters(); stj_rq.play = 1; run(1);
+                for (s = 0; s < 64; s++) {
+                    for (j = 0; j < stj.n[k]; j++) {
+                        uint32_t n = stj.note[k][j];
+                        if (stj.left[k] && !in_harmony((int32_t)n * 2 + (stj_quarter(&trk[k], n) != 0), k)) {
+                            /* (a note held over the bar line belongs to the chord it began on) */
+                            uint32_t c = (uint8_t)stj_part(k)->pat[(stj.bar * 16u + stj.step) % stj_len(stj_part(k)->pat)];
+                            ok(c == '-', "wrong note: knob %u choice %u mood %u", k, i, m);
+                        }
+                        notes++;
+                    }
+                    steps(1);
+                }
+                ok(notes > 0, "silent: knob %u choice %u mood %u", k, i, m);
+                ok(!clips, "clips: knob %u choice %u mood %u", k, i, m);
+                if (getenv("LEVELS") && m == 0) printf("  %-14s rms %6.1f dB peak %6.1f\n", stj_name(k, i), pre_db(), 20 * log10(ppk / 32768.0));
+                lo = rms_db() < lo ? rms_db() : lo; hi = rms_db() > hi ? rms_db() : hi;
+            }
+    printf("parts alone: %.1f .. %.1f dB\n", lo, hi);
+    if (getenv("LEVELS")) for (i = 1; i < STJ_COUNT[0]; i++) {
+        boot(); for (j = 0; j < 4; j++) stj_rq.pick[j] = j ? 0 : (uint8_t)i;
+        run(8); reset_meters(); stj_rq.play = 1; steps(64);
+        printf("  %-14s rms %6.1f dB peak %6.1f\n", stj_name(0, i), pre_db(), 20 * log10(ppk / 32768.0));
+    }
+    srand(1);
+    {   /* 300 bars of anything at any time */
+        uint32_t worst = 0;
+        boot(); reset_meters(); stj_rq.play = 1; run(1);
+        for (s = 0; s < 4800; s++) {
+            uint32_t r = (uint32_t)rand();
+            if (!song.playing) stj_rq.play = 1;
+            if (r % 11u == 0) stj_rq.pick[(r >> 8) & 3u] = (uint8_t)((r >> 12) % STJ_COUNT[(r >> 8) & 3u]);
+            if (r % 97u == 0) stj_rq.mood = (uint8_t)((r >> 12) % STJ_NMOOD);
+            if (r % 41u == 0) stj_rq.act |= (uint8_t)(1u << ((r >> 12) & 3u));
+            if (r % 7u == 0) fm1_in.notes = r % 3u ? 0 : (r >> 4) & 0x7FFFFFFu & ((uint32_t)rand() & (uint32_t)rand());
+            if (r % 301u == 0) stj_rq.home = 1;
+            steps(1);
+            worst = vmax > worst ? vmax : worst;
+        }
+        ok(worst <= NVOICE, "%u voices (%u %u)", worst, 0, 0);
+        printf("anything goes: %u voices at most, peak %.1f dB, %.0f ns a sample here\n", worst, 20 * log10(pk / 32768.0), (double)ns / frames);
+        fm1_in.notes = 0;
+        stj_rq.act = 0; stj_rq.home = 1; run(1); stj_rq.play = 2; run(FS * 16 / CTL);   /* (a crash rings for ~10 s) */
+        ok(!busy_now(), "%u voices hang after STOP%.0u%.0u", busy_now(), 0, 0);
+        reset_meters(); run(FS / CTL);
+        ok(rms_db() < -80, "not silent after STOP: %u%.0u%.0u", (uint32_t)-rms_db(), 0, 0);
+    }
+    /* the actions */
+    boot(); stj_rq.play = 1; steps(5);
+    stj_rq.pick[1] = 4; steps(2); ok(stj.cur[1] != 4, "a choice before the beat %u%u%u", 0, 0, 0);
+    steps(1); ok(stj.cur[1] == 4, "a choice not on the beat %u%u%u", 0, 0, 0);
+    stj_rq.mood = 2; steps(7); ok(stj.mood == 0, "a mood before the bar %u%u%u", 0, 0, 0);
+    steps(1); ok(stj.mood == 2 && !stj.step && !stj.bar, "a mood not on the bar %u%u%u", 0, 0, 0);
+    stj_rq.act = STJ_BREAK_B; steps(4); ok(stj.brk == 1, "break %u%u%u", 0, 0, 0);
+    steps(4); reset_meters(); steps(4); ok(rms_db() < -30, "the break is loud: -%u dB%.0u%.0u", (uint32_t)-rms_db(), 0, 0);
+    steps(4); ok(!stj.brk, "break never ends %u%u%u", 0, 0, 0);
+    stj_rq.act = STJ_LOUD_B; steps(4); ok(stj.loud && stj_loud, "loud %u%u%u", 0, 0, 0);
+    steps(68); ok(!stj.loud && !stj_loud, "loud never ends %u%u%u", 0, 0, 0);
+    stj_rq.act = STJ_END_B; steps(4); ok(stj.end == 1 && stj.fill, "end %u%u%u", 0, 0, 0);
+    steps(40); ok(!song.playing, "end does not stop %u%u%u", 0, 0, 0);
+    /* keys: the pattern rests, comes back; every white key is on the ladder */
+    for (m = 0; m < STJ_NMOOD; m++) for (k = 0; k < 27; k++) {
+        uint32_t n;
+        boot(); stj_rq.mood = (uint8_t)m; run(2); fm1_in.notes = 1u << k; run(2);
+        n = stj.knote[k];
+        ok(n && in_harmony((int32_t)n * 2 + (stj_quarter(&trk[3], n) != 0), 3), "key %u mood %u: %u", k, m, n);
+        fm1_in.notes = 0; run(1);
+        ok(!trk[3].v[0].gate, "key %u hangs%.0u%.0u", k, 0, 0);
+    }
+    boot(); stj_rq.play = 1; steps(20); fm1_in.notes = 1; run(4); ok(stj.guest, "guest %u%u%u", 0, 0, 0);
+    fm1_in.notes = 0; steps(64); ok(!stj.guest, "the lead never comes back %u%u%u", 0, 0, 0);
+    printf(bad ? "stj_render: %d FAILED\n" : "stj_render: all ok\n", bad);
+    return bad != 0;
+}
+int main(int c, char **v)
+{
+    char *w;
+    if (c > 1 && !strcmp(v[1], "--check"))
+        return check();
+    if (c < 3 || !(W = fopen(v[1], "wb+")))
+        return 2;
+    wav_hdr(W, 0);
+    boot();
+    for (w = strtok(v[2], " \n"); w; w = strtok(0, " \n"))
+        if (!word(w))
+            return 2;
+    rewind(W);
+    wav_hdr(W, frames);
+    fclose(W);
+    printf("(before the limiter: rms %.1f, peak %.1f) ", pre_db(), 20 * log10(ppk / 32768.0));
+    printf("%s: %.1f s, rms %.1f dB, peak %.1f dB, %u voices, %u clipped, %.0f ns a sample\n", v[1], frames / (double)FS, rms_db(),
+           20 * log10(pk / 32768.0 + 1e-9), vmax, clips, (double)ns / frames);
+    return 0;
+}

@@ -1,7 +1,7 @@
 # Licensing
 
-**Stjerna-FM** is a modified version of Felucca 1.8.4 and is licensed as a whole under the same licence, the GNU General
-Public License, version 3 only. The changes made for Stjerna-FM (from December 2026 on) are GPL-3.0-only too, unless a
+**Stjerna FM** is a modified version of Felucca 1.8.4 and is licensed as a whole under the same licence, the GNU General
+Public License, version 3 only. The changes made for Stjerna FM (from December 2026 on) are GPL-3.0-only too, unless a
 file says otherwise. Whoever gets the firmware must be able to get this repository's source, with its two submodules.
 What follows is Felucca's own licensing document; it applies to the Felucca code in here.
 

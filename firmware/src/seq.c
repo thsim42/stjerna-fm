@@ -1371,9 +1371,15 @@ static int32_t click_beat_now(void)
     return clk_pos == CLK_START ? 0 : (int32_t)(clk_step >> 2);
 }
 
+#ifdef STJERNA
+#include "stj_song.c"              /* Stjerna FM: its own player, instead of all of this */
+#endif
 /* everything that happens between two rendered blocks */
 static void events_block(uint32_t n)
 {
+#ifdef STJERNA
+    stj_block(n);
+#else
     uint32_t i, pr, seq_n = n;
     uint32_t clock_mode = (uint32_t)song.g[G_CLOCK];
     if (midi_clock.mode != clock_mode) {
@@ -1499,4 +1505,5 @@ static void events_block(uint32_t n)
     }
     if (song.playing)
         song.tick++;
+#endif
 }

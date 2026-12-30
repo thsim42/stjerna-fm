@@ -1,0 +1,98 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stjerna FM</title>
+<style>
+  /* black, white and a little grey: the star is the only colour */
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #fff; font: 18px/1.55 "Inter Tight", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 48px 24px 0; text-align: center; }
+  #star { display: block; width: 260px; max-width: 70vw; height: auto; margin: 0 auto; overflow: visible; }
+  #star .out { opacity: 0; transition: opacity .4s; }
+  #star .out path { fill: none; stroke: #a8a8a8; stroke-width: 1.8px; vector-effect: non-scaling-stroke; }
+  .run #star .out { opacity: 1; }
+  .full #star { animation: beat .5s ease-out 3; }
+  @keyframes beat { 40% { transform: scale(1.09); } }
+  @media (prefers-reduced-motion: reduce) { .full #star { animation: none; } }
+  h1 { font-size: clamp(44px, 11vw, 68px); line-height: 1.05; font-weight: 800; letter-spacing: -.03em; margin: 20px 0 14px; }
+  .lead { font-size: 21px; margin: 0 auto 36px; max-width: 480px; text-wrap: balance; }
+  #do { min-height: 150px; }
+  button { font: inherit; background: #fff; color: #000; border: 2px solid #fff; border-radius: 999px; cursor: pointer; }
+  button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  button:disabled { opacity: .35; cursor: default; }
+  #go { font-size: 24px; font-weight: 700; padding: 14px 64px; }
+  #go:hover:enabled { background: #000; color: #fff; }
+  #count { display: none; font-size: clamp(88px, 24vw, 132px); line-height: 1; font-weight: 800; letter-spacing: -.04em;
+           font-variant-numeric: tabular-nums; }
+  #count small { font-size: .45em; font-weight: 600; letter-spacing: 0; margin-left: .06em; color: #aaa; }
+  .run #count { display: block; } .run #go { display: none; }
+  .again #go { display: inline-block; margin-top: 16px; } .again #count { display: none; }
+  #status { font-size: 19px; font-weight: 600; margin: 18px 0 0; min-height: 1.6em; }
+  ol { list-style: none; counter-reset: n; text-align: left; margin: 36px 0 0; padding: 0; border-top: 1px solid #333; }
+  ol li { counter-increment: n; padding: 14px 0 14px 44px; border-bottom: 1px solid #333; position: relative; }
+  ol li::before { content: counter(n); position: absolute; left: 4px; font-size: 24px; line-height: 1.2; font-weight: 800; color: #aaa; }
+  footer { margin: 96px 0 0; padding: 24px 0 56px; border-top: 1px solid #222; text-align: left; color: #8f8f8f; font-size: 13px; line-height: 1.6; }
+  footer a { color: inherit; } footer p { margin: 0 0 12px; }
+  footer summary { cursor: pointer; margin-bottom: 8px; }
+  footer details { margin-bottom: 8px; }
+  footer button { font-size: 13px; padding: 4px 16px; background: #000; color: #ccc; border: 1px solid #777; }
+  pre { white-space: pre-wrap; font-size: 11px; margin: 0; }
+  [hidden], #lang, #bar { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <!--STAR-->
+  <h1>Stjerna FM</h1>
+  <p class="lead">A simple music machine for beginners.<br>Blow off some steam. Cause a little havoc.<br>No skills needed.</p>
+  <div id="do">
+    <button id="go" disabled data-t="install"></button>
+    <div id="count" aria-hidden="true"><span id="num">1</span><small>%</small></div>
+    <p id="status" role="status"></p>
+  </div>
+  <progress id="bar" max="100" value="0"></progress>
+  <ol>
+    <li>Connect the FM-1 straight to your computer with a USB cable, and switch it on.</li>
+    <li>Open this page in Chrome or Edge. Other browsers can't talk to the FM-1.</li>
+    <li>Press Install and say yes when the browser asks about MIDI. It takes about a minute. Leave the cable in until it says 100%.</li>
+  </ol>
+  <footer>
+    <p>The FM-1's screen goes dark while it installs and comes back by itself. One file for every FM&#8209;1, old and new.
+      If it doesn't work: use a cable that carries data (not only power), close other music programs, and press Install again.</p>
+    <details>
+      <summary data-t="stockTitle"></summary>
+      <p data-t="back"></p>
+      <p><a href="https://www.m-vave.com/download" target="_blank" rel="noopener">M-VAVE Downloads</a></p>
+      <p><label><span data-t="stockFile"></span><br><input id="stock-file" type="file" accept=".fwsc"></label></p>
+      <p><button id="stock-go" disabled data-t="stockGo"></button></p>
+      <p data-t="stockBackup"></p>
+      <p><label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label></p>
+    </details>
+    <details>
+      <summary>Technical log</summary>
+      <pre id="log"></pre>
+    </details>
+    <p>Use at your own risk. Stjerna FM is free software and comes with no warranty of any kind. To the extent the law
+      allows, nobody who made it is liable for damage to your FM-1, lost data or anything else that comes from using it. If
+      an install fails and the FM-1 no longer starts, repairing it may need a
+      <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener">Transporter</a>.</p>
+    <p>Stjerna FM is an independent, modified version of <a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener">Felucca</a>
+      by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>.
+      Please don't report Stjerna FM's problems to them.
+      Licence: <a href="LICENSE">GPL-3.0</a>. Source: <a href="https://github.com/thsim42/stjerna-fm" target="_blank" rel="noopener">github.com/thsim42/stjerna-fm</a>.</p>
+    <p>Also inside: the Hügelton Sample Pack (CC0 1.0), Fukiai icons (MIT), the font Inter Tight (The Inter Project Authors,
+      SIL OFL 1.1), samples from Versilian Studios VSCO-2 Community Edition and VCSL (CC0 1.0), the FM6 engine msfa from
+      Dexed (Google Inc., Pascal Gauthier, Apache-2.0) and three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and
+      eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="LICENSING.md">All licences</a>,
+      <a href="LICENSES/Apache-2.0.txt">Apache-2.0</a>.</p>
+    <p>M-VAVE and FM-1 are trademarks of their respective owners. Stjerna FM is not affiliated with them.</p>
+    <p id="ver"></p>
+  </footer>
+  <button id="lang"></button>
+</main>
+<!--SCRIPT-->
+</body>
+</html>

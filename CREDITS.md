@@ -1,7 +1,8 @@
 # Credits
 
-Stjerna-FM is built on Felucca 1.8.4; its automatic build and installer page were adapted from
-[Polka-FM](https://github.com/thsim42/Polka-FM) (GPL-3.0). Everything below is Felucca's own list and applies here too.
+Stjerna FM is built on Felucca 1.8.4; its automatic build and installer page were adapted from
+[Polka-FM](https://github.com/thsim42/Polka-FM) (GPL-3.0). Its star, icons, patterns and sound settings are its own
+(the star is set in Inter Tight). Everything below is Felucca's own list and applies here too.
 
 Felucca is Leo Kuroshita's ([@kurogedelic](https://github.com/kurogedelic), [Hügelton Instruments](https://hugelton.com)). It uses and
 thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [LICENSES/](LICENSES/)).

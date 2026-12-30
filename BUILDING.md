@@ -1,6 +1,6 @@
-# Building Stjerna-FM for the M-VAVE FM-1
+# Building Stjerna FM for the M-VAVE FM-1
 
-Stjerna-FM is built the way Felucca is, so this page is Felucca's with the changes that matter here.
+Stjerna FM is built the way Felucca is, so this page is Felucca's with the changes that matter here.
 
 This repository builds firmware for the FM-1 only. Host-side tests are development tools, not supported application platforms.
 
@@ -150,7 +150,7 @@ does the same for the cost files.
 See [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). To make the one-file installer page from your own build:
 
 ```
-python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna-FM v0.1 (my build)" install.html
+python3 tools/make_dev_installer.py build/felucca.fwsc "Stjerna FM v0.1 (my build)" install.html
 ```
 
 From the command line (needs `pip3 install mido python-rtmidi`):
