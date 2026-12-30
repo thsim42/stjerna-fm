@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Make a one-file installer page: the web installer (web/index_pkg.html) with the package inside it, in plain
-language, so it opens straight from the downloaded file (no server, no hosting).
+"""Make the one-file installer page: web/stjerna_page.html with the installer script of Felucca's page
+(web/index_pkg.html) and the package inside it, so it opens straight from the downloaded file (no server, no hosting).
 
   tools/make_dev_installer.py build/felucca.fwsc LABEL OUT.html
 
-LABEL is shown as the version on the page (e.g. "Stjerna-FM v0.1 (commit)"). Open OUT.html in Chrome or Edge.
+LABEL is shown as the version at the bottom of the page (e.g. "Stjerna FM v0.1 (commit)"). Open OUT.html in Chrome or Edge.
 """
 import base64
 import json
@@ -15,30 +15,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "web"))
 import make_site  # noqa: E402  (same page, same checks as Felucca's published installer)
 
-CSS = """
-  main { max-width: 600px; }
-  ol { padding-left: 24px; } ol li { margin-bottom: 10px; }
-  #lang { display: none; }
-  #go { font-size: 20px; padding: 12px 40px; border-radius: 8px; }
-  progress { height: 12px; }
-  #status { font-weight: 600; }
-"""
-INTRO = """<ol>
-    <li><b>Connect the FM-1 to your computer</b> with a USB cable that carries data (not a charge-only one), straight
-      into the computer, and switch it on.</li>
-    <li><b>Use Chrome or Edge on a computer.</b> Safari and Firefox can't talk to the FM-1.</li>
-    <li><b>Press Install</b> and allow MIDI when the browser asks. It takes about a minute. Leave the cable in until
-      the page says it is done.</li>
-  </ol>
-  <p class="small">The FM-1's screen goes dark during the installation and lights up again by itself. The same file
-    works on every FM-1, old and new.</p>"""
 # the progress: the check (to 8 %), then the FM-1 reading the image (to 45 %, it is quick). After that it writes its flash
 # and restarts without a word (~35 s), so once its requests have been quiet for 0.8 s the bar goes on at a steady pace by
 # the clock, easing off towards 97 % (the FM-1 never asks for the image's last bytes, so "the last block" cannot start
 # it). When the FM-1 is back and has reported its identity (fm1ota.js install / resume), the bar runs to 100 %. The log
 # lines carry the time since Install ("+21.4 s write 880"), to tune CREEP_S. Tested in tests/installer_progress_test.mjs
 STEP_JS = """let pct = 0;
-    const show = (v) => { pct = Math.max(pct, Math.min(100, v)); $("bar").value = pct; };
+    const show = (v) => { pct = Math.max(pct, Math.min(100, v)); $("bar").value = pct; paint(pct); };
     let creep = null, finish = null, quiet = null, wrote = false, tStart = Date.now(), tLast = Date.now();
     const CREEP_S = 35;                                  /* the usual flash write + restart */
     const QUIET_MS = 800;                               /* no request for this long while writing: the flash write */
@@ -82,28 +65,76 @@ STEP_JS = """let pct = 0;
       }
     };"""
 
-CHANGES = [                                         # (in web/index_pkg.html, each found exactly once)
-    ('<html lang="ja">', '<html lang="en">'),
-    ("<title>Felucca</title>", "<title>Stjerna-FM installer</title>"),
-    ("<h1>Felucca</h1>", "<h1>Install Stjerna-FM</h1>"),
-    ('  <p data-t="intro"></p>\n  <p data-t="warn"></p>\n  <p class="small" data-t="direct"></p>\n', "  " + INTRO + "\n"),
-    ("</style>", CSS + "</style>"),
+# the counter: a big 1-100 % number, and the star: a grey outline whose five rays fill with colour from the middle
+# out, one after the other, 20 % each
+PAINT_JS = """const paint = (pct) => {
+  $("num").textContent = Math.max(1, Math.floor(pct + 0.001));
+  for (let i = 0; i < 5; i++) {
+    const h = 104 * Math.max(0, Math.min(1, (pct - i * 20) / 20));
+    const r = $(`fill${i}`); r.setAttribute("y", -12 - h); r.setAttribute("height", h);
+  }
+  document.body.classList.toggle("full", pct >= 100);
+};
+"""
+
+CHANGES = [                                         # (in the script of web/index_pkg.html, each found exactly once)
     ('let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";', 'let lang = "en";'),
-    ('done: "Done",', 'done: "Done! The FM-1 has restarted with Stjerna-FM. You can unplug it now.",'),
+    ("let image = null;\n", PAINT_JS + "let image = null;\n"),
+    ('done: "Done",', 'done: "Done! Unplug it if you like. Press PLAY, then turn a knob.",'),
     ('start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",',
-     'start: "Starting. Don\'t unplug!", verify: "Checking the FM-1. Don\'t unplug!", '
-     'loader: "Switching to update mode. Don\'t unplug!", write: "Installing. Don\'t unplug!",'),
+     'start: "Here we go. Don\'t unplug!", verify: "Saying hello to the FM-1. Don\'t unplug!", '
+     'loader: "Getting ready. Don\'t unplug!", write: "Installing. Don\'t unplug!",'),
     ('reboot: "Restarting",', 'reboot: "Almost there: the FM-1 is restarting. Don\'t unplug yet!",'),
     ('error: "Error: ",', 'error: "Something went wrong. Unplug the USB cable, plug it in again and press Install again. The details: ",'),
     ('denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",',
      'denied: "The browser was not allowed to talk to the FM-1. Click the icon at the left of the address bar, allow MIDI, then press Install again.",'),
     ('notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",',
-     'notfound: "No FM-1 found. Is it switched on? Use a USB cable that carries data, plug it straight into the computer, close other music apps, and press Install again.",'),
+     'notfound: "No FM-1 found. Is it switched on? Use a USB cable that carries data, plug it straight into the computer, close other music programs, and press Install again.",'),
     ('noreturn: "The FM-1 did not come back. Power-cycle it.",',
-     'noreturn: "The FM-1 has not reported back after restarting, so it is not confirmed yet. If its screen shows Stjerna-FM, it worked. If the screen stays dark after a minute, switch it off and on, then press Install again.",'),
+     'noreturn: "The FM-1 has not reported back after restarting, so it is not confirmed yet. If its screen shows Stjerna FM, it worked. If the screen stays dark after a minute, switch it off and on, then press Install again.",'),
     ('badpkg: "The file to install is damaged. Reload the page.",',
      'badpkg: "The firmware inside this page is damaged. Download it again.",'),
-    ("say(`Felucca ${meta.version}`);", "say(meta.version);"),
+    ("Older firmware needs a Felucca update for complete backups. To restore an archive later, reinstall Felucca and use the editor.",
+     "To restore the backup later, install Felucca and use its editor."),
+    ("Official firmware cannot open Felucca music.", "Official firmware cannot open that music."),
+    ("This Felucca does not support complete backups. Install the current Felucca first.",
+     "The firmware on this FM-1 does not support complete backups. Install Stjerna FM first."),
+    ("say(`Felucca ${meta.version}`);", '$("ver").textContent = meta.version;'),
+    # Install pressed: the page counts; it stopped before 100 %: the button comes back
+    ("""  if (writing) return;
+  lockInstaller(true);
+  let midi;
+""", """  if (writing) return;
+  lockInstaller(true);
+  document.body.classList.remove("again", "full");
+  let midi, finished = false;
+"""),
+    ("""  try {
+    const up = new Updater(midi, log);
+    const total""", """  document.body.classList.add("run");
+  paint(0);
+  try {
+    const up = new Updater(midi, log);
+    const total"""),
+    ("""      sayK((await up.resume(image, step, meta.product)) ? "done" : "stopped");
+    } else {
+      await up.install(image, meta.product, step);
+""", """      finished = await up.resume(image, step, meta.product);
+      if (!finished) sayK("stopped");
+    } else {
+      await up.install(image, meta.product, step);
+      finished = true;
+"""),
+    ("""    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+  }
+  lockInstaller(false);
+""", """    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+  }
+  if (!finished) document.body.classList.add("again");
+  lockInstaller(false);
+"""),
     ("""const total = 74 + 1167;
     const step = (k, a) => {
       log(`${k} ${a ?? ""}`);
@@ -114,19 +145,34 @@ CHANGES = [                                         # (in web/index_pkg.html, ea
       if (k === "reboot") sayK("reboot");
       if (k === "done") { $("bar").value = 100; sayK("done"); }
     };""", STEP_JS),
-    ('beta: "Felucca 1.0 is a field-testing release; please report problems on GitHub. The author accepts',
-     'beta: "Stjerna-FM is an independent, modified version of Felucca; please don\'t report its problems to Felucca. The author accepts'),
-    # one page on its own: no web editor beside it, the licence files next to it (the build's zip, the site)
-    ('  <p><a href="../editor/" style="color:inherit" data-t="editor"></a></p>\n', ""),
-    ('<p class="small">Felucca by Leo Kuroshita', '<p class="small">Stjerna-FM is built on Felucca by Leo Kuroshita'),
-    ("../../firmware/LICENSING.md", "LICENSING.md"),
-    ('"../../firmware/LICENSE"', '"LICENSE"'),
-    ("../../firmware/LICENSES/Apache-2.0.txt", "LICENSES/Apache-2.0.txt"),
-    (', <a href="../../firmware/LICENSES/" style="color:inherit">all</a>', ""),
-    ('<span data-t="license"></span> <a href="https://github.com/hugelton/Felucca"',
-     '<span data-t="license"></span> <a href="https://github.com/thsim42/stjerna-fm" target="_blank" rel="noopener" '
-     'style="color:inherit">github.com/thsim42/stjerna-fm</a>; Felucca: <a href="https://github.com/hugelton/Felucca"'),
 ]
+
+
+def star():
+    """the page's star: each ray twice, a grey outline and in colour behind a window (#fillN) that opens outwards"""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import gen_stj_art
+    ray = gen_stj_art.star_ray()
+    out = ['<svg id="star" viewBox="-108 -112 216 204" role="img" aria-label="The Stjerna FM star"><defs>'
+           f'<g id="ray">{ray}</g>'
+           + "".join(f'<clipPath id="win{i}"><rect id="fill{i}" x="-40" y="-116" width="80" height="104"/></clipPath>'
+                     for i in range(5)) + "</defs>"]
+    for i in range(5):
+        out.append(f'<g transform="rotate({i * 72})"><g class="out">{ray}</g>'
+                   f'<g clip-path="url(#win{i})"><use href="#ray"/></g></g>')
+    return "".join(out) + "</svg>"
+
+
+def script(html):
+    """the installer's script out of Felucca's page (web/index_pkg.html), English only, with the changes above"""
+    js = html[html.index('<script type="module">'):html.index("</script>") + len("</script>")]
+    a, b = js.index("  ja: {"), js.index("  en: {")
+    js = js[:a] + js[b:]
+    for old, new in CHANGES:
+        if js.count(old) != 1:
+            raise SystemExit(f"index_pkg.html: {old!r} not found once; update CHANGES in make_dev_installer.py")
+        js = js.replace(old, new)
+    return js
 
 
 def main(pkg, label, out):
@@ -137,11 +183,8 @@ def main(pkg, label, out):
     if b"FELUCCA-LOADER-1" not in raw:
         raise SystemExit(f"{pkg}: no Felucca loader in it")
     web = make_site.HERE
-    html = (web / "index_pkg.html").read_text(encoding="utf-8")
-    for old, new in CHANGES:
-        if html.count(old) != 1:
-            raise SystemExit(f"index_pkg.html: {old!r} not found once; update CHANGES in make_dev_installer.py")
-        html = html.replace(old, new)
+    html = (web / "stjerna_page.html").read_text(encoding="utf-8")
+    html = html.replace("<!--STAR-->", star()).replace("<!--SCRIPT-->", script((web / "index_pkg.html").read_text(encoding="utf-8")))
     lib = "\n".join(make_site.strip_module((web / f).read_text(encoding="utf-8"))
                     for f in ("fm1pkg.js", "fm1ota.js", "fm1backup.js"))
     data = "data:application/octet-stream;base64," + base64.b64encode(raw).decode()

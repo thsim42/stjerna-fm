@@ -1,7 +1,7 @@
 // The installer page's progress bar (tools/make_dev_installer.py STEP_JS) through a simulated install on a fake clock:
 // a quick check, a quick read of the image (the FM-1 never asks for its last bytes), ~30 s of silence while the FM-1
 // writes its flash, a quick restart. The bar must never stand still for more than ~1 s once it is moving, and never
-// jump more than ~5 % at once, and it ends at 100 %. Run from the repo root: node tests/installer_progress_test.mjs
+// jump more than ~5 % at once, and it ends at 100 %. The big number (paint) counts from 1 to 100. Run from the repo root: node tests/installer_progress_test.mjs
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -12,12 +12,12 @@ const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c)
 
 function run(writeS, imgLen, readUpTo) {
   let now = 0, timers = [], id = 0;
-  const bar = { value: 0 };
+  const bar = { value: 0 }, shown = [];
   const ctx = {
     Date: { now: () => now }, Math,
     setInterval: (f, ms) => { timers.push({ id: ++id, f, ms, next: now + ms }); return id; },
     clearInterval: (i) => { timers = timers.filter((t) => t.id !== i); },
-    $: () => bar, sayK: () => {}, log: () => {}, image: { length: imgLen }, writing: true,
+    $: () => bar, paint: (p) => { shown.push(Math.max(1, Math.floor(p + 0.001))); }, sayK: () => {}, log: () => {}, image: { length: imgLen }, writing: true,
   };
   vm.createContext(ctx);
   vm.runInContext(code + "\nthis.step = step;", ctx);
@@ -39,11 +39,11 @@ function run(writeS, imgLen, readUpTo) {
   ctx.step("reboot"); tick(3000);
   ctx.step("done"); tick(2000);
   ctx.writing = false; tick(500);
-  return trace;
+  return { trace, shown };
 }
 
 for (const [w, r] of [[30, 0.92], [20, 0.97], [45, 0.9], [30, 1.0]]) {
-  const tr = run(w, 600000, r);
+  const { trace: tr, shown } = run(w, 600000, r);
   let maxJump = 0, maxStill = 0, still0 = null, moving = false;
   for (let i = 1; i < tr.length; i++) {
     const [t, v] = tr[i], pv = tr[i - 1][1];
@@ -54,6 +54,7 @@ for (const [w, r] of [[30, 0.92], [20, 0.97], [45, 0.9], [30, 1.0]]) {
   }
   const end = tr[tr.length - 1][1];
   ok(end === 100, `write ${w} s, read to ${r * 100} %: ends at 100 % (${end})`);
+  ok(shown[0] === 1 && shown.at(-1) === 100 && shown.every((v, i) => !i || v >= shown[i - 1]), "  .. the number goes from 1 to 100, never back");
   ok(maxStill <= 1100, `  .. never stands still over ~1 s once moving (${maxStill} ms)`);
   ok(maxJump <= 5, `  .. never jumps more than 5 % at once (${maxJump.toFixed(2)} %)`);
 }

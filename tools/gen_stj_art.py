@@ -3,7 +3,7 @@
 """Stjerna FM's own pictures, all made here from shapes and from Inter Tight (assets/fonts, SIL OFL 1.1).
 
   tools/gen_stj_art.py build/gen/stj_art.h     the start screen's star and the icons, for the firmware
-  star_svg()                                   the same star as an SVG, for the installer page
+  star_ray()                                   one arm of the same star as SVG, for the installer page
 
 The star: five arms of the letters S, S, P around the middle of a 240 x 240 screen. In the firmware each pixel is an
 ink (yellow, orange, dark orange, caption) and how much of it covers the blue, 0..15; the blue behind is a radial
@@ -147,23 +147,21 @@ def c_bytes(name, b):
     return f"static const uint8_t {name}[{len(b)}] = {{\n" + ",\n".join(rows) + "};\n"
 
 
-def star_svg(size, fill=None):
-    """the star's five arms as SVG groups <g class="ray" id="rayN">, no background; paths, so no font is needed"""
+def star_ray():
+    """one arm of the star as SVG paths (no font needed to show it), the middle of the star at 0, 0"""
     from fontTools.pens.svgPathPen import SVGPathPen
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
     f = instantiateVariableFont(TTFont(FONT), {"wght": 900})
-    gs, upm, arm = f.getGlyphSet(), f["head"].unitsPerEm, []
+    gs, upm, out = f.getGlyphSet(), f["head"].unitsPerEm, []
     for ch, px, base, col in ARM:
         g = f.getBestCmap()[ord(ch)]
         pen = SVGPathPen(gs, lambda v: f"{v:.0f}")
         gs[g].draw(pen)
         s = px / upm
-        arm.append(f'<path fill="{fill or col}" transform="translate({-gs[g].width * s / 2:.2f} {base}) '
+        out.append(f'<path fill="{col}" transform="translate({-gs[g].width * s / 2:.2f} {base}) '
                    f'scale({s:.5f} {-s:.5f})" d="{pen.getCommands()}"/>')
-    one = "".join(arm)
-    rays = "".join(f'<g class="ray" id="ray{i}" transform="rotate({i * 72})">{one}</g>' for i in range(5))
-    return f'<svg id="star" viewBox="-108 -114 216 206" width="{size}" role="img" aria-label="Stjerna FM">{rays}</svg>'
+    return "".join(out)
 
 
 def main(out):
