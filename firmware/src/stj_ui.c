@@ -431,6 +431,10 @@ static void stj_input(void)
         uint32_t bit = 1u << panel.btn[b];
         if ((rel & bit) && (b == B_OCTDN || b == B_OCTUP) && !su.oct_used)
             su_octave(b == B_OCTUP ? 1 : -1);
+        if ((p & bit) && (b == B_OCTDN || b == B_OCTUP) && su.open == SUM_ABOUT) {
+            su.open = SUM_NONE;                          /* (it closes the version screen: no octave this time) */
+            su.oct_used = 1;
+        }
         if (!(p & bit) || b == B_OCTDN || b == B_OCTUP)
             continue;
         if (su.open == SUM_ABOUT) {

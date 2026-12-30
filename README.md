@@ -4,7 +4,7 @@
 
 Stjerna FM is firmware for the **M-VAVE FM-1** pocket synthesizer. Press PLAY and a band plays. Turn a knob and it plays something else. Everything is made to fit together, whatever you choose.
 
-## How to play (version 0.1)
+## How to play (version 0.11)
 
 | Control | What it does |
 | --- | --- |
@@ -26,14 +26,14 @@ A keyboard or wind instrument on MIDI IN plays the lead sound too. ALGORITHM and
 
 ## Install and build
 
-- **Install it:** [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). One file works on every FM-1, with the old or the new flash chip.
+- **Install it:** <https://thsim42.github.io/stjerna-fm/>, in Chrome or Edge. Help: [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). One file works on every FM-1, with the old or the new flash chip.
 - **Build it:** GitHub builds every push (`.github/workflows/build.yml`). To build it yourself: [BUILDING.md](BUILDING.md).
 - **Version:** `STJERNA_VERSION` in `firmware/src/stjerna.h`.
-- **Identity:** the FM-1 answers installers with `FM-1_97853762` (`FM-1_9`, then STJERNA on a phone keypad) and the version's digits: version 0.1 is `FM-1_9785376201`.
+- **Identity:** the FM-1 answers installers with `FM-1_97853762` (`FM-1_9`, then STJERNA on a phone keypad) and the version's digits: version 0.11 is `FM-1_97853762011`.
 
 ## Your saved work when you switch firmware
 
-Back up first, with the firmware you are on now. Stjerna FM 0.1 saves no projects or presets of its own.
+Back up first, with the firmware you are on now. Stjerna FM saves no projects or presets of its own.
 
 ## Separate from Polka-FM
 

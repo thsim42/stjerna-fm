@@ -25,7 +25,7 @@ typedef struct {
     int8_t fenv;
     uint8_t mode;                /* V_POLY / V_MONO / V_LEGATO */
     uint8_t glide;
-    uint8_t vib;                 /* vibrato depth, it fades in */
+    uint8_t vib;                 /* vibrato: +- vib x 3/16 of a semitone, it fades in. 1 is a finger on a string */
     uint8_t lvl;
     int8_t pan;
     uint8_t cho, dly, rev;
@@ -61,9 +61,9 @@ static const stj_snd_t STJ_SND[SN_N] = {
 [SN_CHOIR]     = {E_VOICE,  {0, 0, 0, 0, 40, 22, 60, 0},        66,  90, 115, 78,  0, V_POLY,    0,  0, 60,   0, 70, 10, 80, AMP_OFF, 0},
 [SN_WEIRDGTR]  = {E_PHYS,   {STR, 20, 84, 104, 30, 120, 0, 12}, 0, 110, 127, 30,  0, V_POLY,    0,  0, 92, -26,  0, 10, 16, AMP_CRUNCH, 96},
 
-[SN_SOLO]      = {E_PHYS,   {STR, 38, 58, 127, 60, 110, 0, 4},   0, 120, 127, 50,  0, V_MONO,    0, 10, 91,  24, 10, 44, 34, AMP_LOUD, 110},
-[SN_LEADCLEAN] = {E_PHYS,   {STR, 38, 54, 116, 56, 100, 0, 10},  0, 120, 127, 60,  0, V_MONO,    0,  6, 96,  24, 50, 50, 44, AMP_CRUNCH, 30},
-[SN_SYNTH]     = {E_ANALOG, {0, 12, 64, 0, 84, 30, 20, 64},      3,  70, 100, 48, 20, V_MONO,    0,  8,  90,  20, 20, 48, 32, AMP_OFF, 0},
+[SN_SOLO]      = {E_PHYS,   {STR, 38, 58, 127, 60, 110, 0, 4},   0, 120, 127, 50,  0, V_MONO,    0,  1, 91,  24, 10, 44, 34, AMP_LOUD, 110},
+[SN_LEADCLEAN] = {E_PHYS,   {STR, 38, 54, 116, 56, 100, 0, 10},  0, 120, 127, 60,  0, V_MONO,    0,  1, 96,  24, 50, 50, 44, AMP_CRUNCH, 30},
+[SN_SYNTH]     = {E_ANALOG, {0, 12, 64, 0, 84, 30, 20, 64},      3,  70, 100, 48, 20, V_MONO,    0,  1,  90,  20, 20, 48, 32, AMP_OFF, 0},
 [SN_SIREN]     = {E_ANALOG, {0, 8, 40, 0, 76, 40, 30, 64},      30,  80, 120, 60, 10, V_LEGATO, 62, 14,  78,  20, 20, 50, 50, AMP_LOUD, 40},
 [SN_BUZZ]      = {E_PHYS,   {STR, 12, 84, 112, 34, 120, 0, 14},  0, 110, 127, 34,  0, V_MONO,    0,  0, 90,  24,  0, 30, 20, AMP_FUZZ, 90},
 };

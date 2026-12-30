@@ -200,6 +200,15 @@ int main(int argc, char **argv)
     check("GLO: about", su.open == SUM_ABOUT);
     press(B_SAVE);
     check(".. any button closes it", su.open == SUM_NONE);
+    for (k = B_OCTDN; k <= B_OCTUP; k++) {
+        press(B_GLO);
+        i = su.open == SUM_ABOUT;
+        press(k);
+        ms(100);
+        check(".. OCT- and OCT+ too, and the octave stays", i && su.open == SUM_NONE && song.octave == 1);
+    }
+    press(B_OCTDN);
+    check(".. then OCT- works as before", song.octave == 0);
     press(B_SAVE);
     ms(100);
     check("an unused button says so", su.msg != 0);
