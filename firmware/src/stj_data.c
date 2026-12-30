@@ -10,9 +10,10 @@
  * PATTERNS are strings, one character per 1/16 step, 16 (a bar), 32 or 64 long. '-' holds, '.' is silence.
  *   beat    four strings (kick, snare, hat, more), all of one length.
  *           x hit, X loud, g quiet; hat: o open; more: c clap, r rim, b bell, h m l toms, C crash
- *   bass    1 3 5 the chord's notes, 8 the octave, a digit after the root is above it
- *   chords  x the chord, m the chord damped with the hand, 1 3 5 8 one note of it (a picked chord)
- *   lead    1 3 5 8 the chord's notes; a .. o the ladder's rungs from the home note up */
+ *   bass    1 3 5 the chord's notes, 8 the octave, 6 7 the boogie's two notes between 5 and 8
+ *   chords  x the chord, m the chord damped with the hand, 1 3 5 8 one note of it (a picked chord); power chords only:
+ *           6 7 the root with that note above it (a boogie)
+ *   lead    1 3 5 6 7 8 as the bass; a .. o the ladder's rungs from the home note up, A .. O the same, bent up into */
 
 enum { SHAPE_POWER, SHAPE_TRIAD };              /* root fifth octave; root third fifth, each near the middle */
 enum { AMP_OFF, AMP_CRUNCH, AMP_LOUD, AMP_FUZZ };
@@ -36,8 +37,11 @@ typedef struct { const char *name; uint8_t kit; int8_t tune, tone, decay, snap; 
 typedef struct { const char *name; uint8_t snd, gate, shape; const char *pat; } stj_part_t;   /* gate: % of the last step */
 
 enum { SN_ROCKBASS, SN_PUNKBASS, SN_DEEPBASS, SN_DARKBASS, SN_FUZZBASS,
+       SN_DOOMBASS, SN_ROUNDBASS, SN_NEONBASS, SN_FUNKBASS, SN_SPACEBASS,
        SN_BIGGTR, SN_CRUNCHGTR, SN_CLEANGTR, SN_ORGAN, SN_PAD, SN_CHOIR, SN_WEIRDGTR,
-       SN_SOLO, SN_LEADCLEAN, SN_SYNTH, SN_SIREN, SN_BUZZ, SN_N };
+       SN_DOOMGTR, SN_BOOGIEGTR, SN_NEON, SN_PARTYGTR, SN_NOISEGTR, SN_SURFGTR, SN_SCRATCH, SN_STARS,
+       SN_SOLO, SN_LEADCLEAN, SN_SYNTH, SN_SIREN, SN_BUZZ,
+       SN_BLUES, SN_NEONLEAD, SN_LALA, SN_SCREAM, SN_SURFLEAD, SN_WAH, SN_UFO, SN_N };
 
 #define E_ANALOG 0
 #define E_VOICE 5
@@ -53,6 +57,12 @@ static const stj_snd_t STJ_SND[SN_N] = {
 [SN_DARKBASS]  = {E_PHYS,   {STR, 34, 62, 112, 40, 100, 0, 6},   0, 110, 127, 44,  0, V_MONO,    0,  0, 105,  0, 60,  0, 16, AMP_CRUNCH, 12},
 [SN_FUZZBASS]  = {E_ANALOG, {1, 8, 40, 0, 58, 30, 30, 40},       0,  70,  90, 26, 24, V_MONO,    0,  0, 77,  0,  0,  0,  4, AMP_FUZZ, 60},
 
+[SN_DOOMBASS]  = {E_PHYS,   {STR, 36, 40, 116, 40, 100, 0, 4},  0, 110, 127, 40, 0, V_MONO, 0, 0, 88, 0, 0, 0, 8, AMP_FUZZ, 58},
+[SN_ROUNDBASS] = {E_PHYS,   {STR, 40, 34, 98, 30, 90, 0, 2},  0, 100, 127, 34, 0, V_MONO, 0, 0, 118, 0, 0, 0, 6, AMP_CRUNCH, 24},
+[SN_NEONBASS]  = {E_ANALOG, {0, 9, 64, 0, 54, 44, 24, 30},  0, 44, 84, 22, 30, V_MONO, 0, 0, 104, 0, 16, 0, 4, AMP_OFF, 0},
+[SN_FUNKBASS]  = {E_PHYS,   {STR, 40, 92, 106, 20, 127, 0, 24},  0, 90, 127, 26, 0, V_MONO, 0, 0, 122, 0, 0, 0, 4, AMP_CRUNCH, 26},
+[SN_SPACEBASS] = {E_ANALOG, {2, 6, 64, 0, 56, 10, 20, 0},  20, 90, 120, 80, 0, V_MONO, 40, 0, 90, 0, 30, 0, 20, AMP_OFF, 0},
+
 [SN_BIGGTR]    = {E_PHYS,   {STR, 38, 70, 118, 44, 110, 0, 6},   0, 110, 127, 40,  0, V_POLY,    0,  0, 84, -26,  8,  0, 22, AMP_LOUD, 84},
 [SN_CRUNCHGTR] = {E_PHYS,   {STR, 38, 72, 108, 40, 110, 0, 8},   0, 110, 127, 34,  0, V_POLY,    0,  0, 85, -26,  0,  0, 14, AMP_CRUNCH, 74},
 [SN_CLEANGTR]  = {E_PHYS,   {STR, 38, 44, 112, 60, 90, 0, 6},    0, 110, 127, 66,  0, V_POLY,    0,  0, 122, -22, 70, 30, 44, AMP_CRUNCH, 8},
@@ -61,11 +71,28 @@ static const stj_snd_t STJ_SND[SN_N] = {
 [SN_CHOIR]     = {E_VOICE,  {0, 0, 0, 0, 40, 22, 60, 0},        66,  90, 115, 78,  0, V_POLY,    0,  0, 60,   0, 70, 10, 80, AMP_OFF, 0},
 [SN_WEIRDGTR]  = {E_PHYS,   {STR, 20, 84, 104, 30, 120, 0, 12}, 0, 110, 127, 30,  0, V_POLY,    0,  0, 92, -26,  0, 10, 16, AMP_CRUNCH, 96},
 
+[SN_DOOMGTR]   = {E_PHYS,   {STR, 36, 56, 124, 50, 110, 0, 4},  0, 120, 127, 54, 0, V_POLY, 0, 0, 82, -20, 12, 0, 26, AMP_LOUD, 112},
+[SN_BOOGIEGTR] = {E_PHYS,   {STR, 38, 58, 104, 44, 100, 0, 8},  0, 110, 127, 34, 0, V_POLY, 0, 0, 99, -26, 0, 0, 20, AMP_CRUNCH, 44},
+[SN_NEON]      = {E_ANALOG, {4, 14, 70, 0, 70, 20, 0, 40},  2, 66, 96, 50, 18, V_POLY, 0, 0, 86, -18, 60, 26, 44, AMP_OFF, 0},
+[SN_PARTYGTR]  = {E_PHYS,   {STR, 38, 80, 104, 36, 110, 0, 10},  0, 110, 127, 34, 0, V_POLY, 0, 0, 102, -26, 30, 0, 22, AMP_CRUNCH, 34},
+[SN_NOISEGTR]  = {E_PHYS,   {STR, 26, 92, 112, 24, 127, 0, 24},  0, 110, 127, 30,  0, V_POLY,    0,  0, 84, -26,  0,  0, 12, AMP_FUZZ, 104},
+[SN_SURFGTR]   = {E_PHYS,   {STR, 38, 90, 106, 16, 110, 0, 12},  0, 110, 127, 44, 0, V_POLY, 0, 0, 127, -26, 10, 36, 76, AMP_CRUNCH, 14},
+[SN_SCRATCH]   = {E_PHYS,   {STR, 38, 100, 92, 12, 120, 0, 30},  0, 90, 127, 16, 0, V_POLY, 0, 0, 127, -26, 24, 0, 16, AMP_CRUNCH, 20},
+[SN_STARS]     = {E_PHYS,   {0, 40, 60, 118, 30, 60, 0, 0},      4, 120, 127, 90,  0, V_POLY,    0,  0, 100, -10, 60, 60, 90, AMP_OFF, 0},
+
 [SN_SOLO]      = {E_PHYS,   {STR, 38, 58, 127, 60, 110, 0, 4},   0, 120, 127, 50,  0, V_MONO,    0,  1, 91,  24, 10, 44, 34, AMP_LOUD, 110},
 [SN_LEADCLEAN] = {E_PHYS,   {STR, 38, 54, 116, 56, 100, 0, 10},  0, 120, 127, 60,  0, V_MONO,    0,  1, 96,  24, 50, 50, 44, AMP_CRUNCH, 30},
 [SN_SYNTH]     = {E_ANALOG, {0, 12, 64, 0, 84, 30, 20, 64},      3,  70, 100, 48, 20, V_MONO,    0,  1,  90,  20, 20, 48, 32, AMP_OFF, 0},
 [SN_SIREN]     = {E_ANALOG, {0, 8, 40, 0, 76, 40, 30, 64},      30,  80, 120, 60, 10, V_LEGATO, 62, 14,  78,  20, 20, 50, 50, AMP_LOUD, 40},
 [SN_BUZZ]      = {E_PHYS,   {STR, 12, 84, 112, 34, 120, 0, 14},  0, 110, 127, 34,  0, V_MONO,    0,  0, 90,  24,  0, 30, 20, AMP_FUZZ, 90},
+
+[SN_BLUES]     = {E_PHYS,   {STR, 38, 60, 122, 50, 110, 0, 6},  0, 120, 127, 50, 0, V_MONO, 0, 2, 89, 22, 0, 26, 34, AMP_LOUD, 58},
+[SN_NEONLEAD]  = {E_ANALOG, {1, 10, 40, 0, 84, 24, 20, 64},  4, 80, 110, 56, 14, V_LEGATO, 40, 2, 88, 18, 40, 56, 44, AMP_OFF, 0},
+[SN_LALA]      = {E_VOICE,  {4, 0, 0, 0, 84, 12, 66, 0},  10, 80, 118, 50, 0, V_MONO, 0, 2, 80, 14, 70, 24, 40, AMP_OFF, 0},
+[SN_SCREAM]    = {E_PHYS,   {STR, 24, 96, 124, 24, 127, 0, 20},  0, 120, 127, 40, 0, V_MONO, 0, 1, 90, 24, 0, 14, 18, AMP_FUZZ, 120},
+[SN_SURFLEAD]  = {E_PHYS,   {STR, 38, 84, 110, 18, 110, 0, 14},  0, 110, 127, 44, 0, V_MONO, 0, 0, 100, 24, 20, 64, 74, AMP_CRUNCH, 14},
+[SN_WAH]       = {E_ANALOG, {1, 0, 0, 0, 38, 84, 40, 50},  0, 52, 70, 24, 46, V_MONO, 0, 0, 106, 24, 0, 24, 20, AMP_CRUNCH, 20},
+[SN_UFO]       = {E_ANALOG, {3, 4, 30, 2, 90, 0, 10, 64},  50, 90, 120, 80, 0, V_LEGATO, 84, 6, 77, 16, 40, 80, 90, AMP_OFF, 0},
 };
 
 /* ------------------------------------------------------------- beats --- */
@@ -98,6 +125,29 @@ static const stj_beat_t STJ_BEAT[] = {
     {"Crooked", 10, 60, 78, 60, 84, 82,
      {"X..x..X..x..X.x.X..x..X..x..x.x.", "......X.....X.........X.....X..g",
       "x.xx.xx.xx.xx.x.x.xx.xx.xx.xx.x.", "................................"}},
+    {"Stomp", 0, 48, 72, 96, 92, 88,
+     {"X.....x.X..x....X.....x.X..x..x.", "....X.......X.......X.......X...",
+      "o...x...o...x...o...x...o...x...", "..............l...............hl"}},
+    {"Shuffle", 0, 62, 72, 66, 76, 84,
+     {"X.....x.X.......X.....x.X...x.x.", "....X.....g.X.....g.X.....g.X.g.",
+      "X.x.x.x.X.x.x.x.X.x.x.x.X.x.x.o.", "................................"}},
+    {"Night drive", 4, 60, 78, 74, 70, 84,
+     {"X...X...X...X...", "....X.......X...", "x.x.x.x.x.x.x.x.", "....c.......c..."}},
+    {"Party beat", 8, 62, 76, 66, 76, 86,
+     {"X...X...X...X...X...X...X...X.x.", "....X.......X.......X.......X.XX",
+      "..o...o...o...o...o...o...o...o.", "....c.......c.......c.....c.c.c."}},
+    {"Basement", 0, 66, 84, 78, 96, 86,
+     {"X..x..x...X.x...X..x..x.X.x...x.", "....X..g....X..X....X..g..X.X...",
+      "o.x.o.x.o.x.o.x.o.x.o.x.o.o.o.o.", "..............................r."}},
+    {"Surf beat", 10, 64, 78, 62, 76, 85,
+     {"X.....x.X.....x.X.....x.X.x...x.", "....X.X.....X.......X.X.....X.gg",
+      "X.x.X.x.X.x.X.x.X.x.X.x.X.x.X.x.", "................................"}},
+    {"Groove", 10, 60, 72, 52, 80, 84,
+     {"X..x......x..x..X..x..x...x.....", "....X..g.g..X..g....X..g.g..X.g.",
+      "x.xxx.x.x.xxx.o.x.xxx.x.x.xxx.o.", "................................"}},
+    {"Moon walk", 4, 50, 58, 100, 50, 84,
+     {"X.........x.....X.....x.........", "................................",
+      "....g.......g.......g.......g.g.", "......r.....m.......r...l....b.."}},
 };
 
 /* -------------------------------------------------------------- bass --- */
@@ -112,6 +162,14 @@ static const stj_part_t STJ_BASS[] = {
     {"Dark bass", SN_DARKBASS, 95, 0, "1-----5-8-----5-1-----5-3-----1-"},
     {"Gallop bass", SN_PUNKBASS, 70, 0, "1-111-111-111-11"},
     {"Fuzz bass", SN_FUZZBASS, 80, 0, "1-.1-.1-.1.51-8-1-.1-.1-.1.58-5-"},
+    {"Monster bass", SN_DOOMBASS, 95, 0, "1-----1-1-3-----1-----1-5---3---"},
+    {"Boogie bass", SN_ROUNDBASS, 88, 0, "1-1-3-3-5-5-6-5-1-1-3-3-5-6-7-5-"},
+    {"Neon bass", SN_NEONBASS, 70, 0, "1.111.181.111.81"},
+    {"Happy bass", SN_ROCKBASS, 85, 0, "1-1-8-1-5-5-8-5-1-1-8-1-5-5-6-7-"},
+    {"Dirty bass", SN_FUZZBASS, 92, 0, "1-1-1-1-1-1-3-5-1-1-1-1-8-7-5-3-"},
+    {"Surf bass", SN_ROUNDBASS, 75, 0, "1-1-5-5-8-8-5-5-1-1-5-5-8-5-3-1-"},
+    {"Funk bass", SN_FUNKBASS, 66, 0, "1..1..8.1..7.81.1..1..8.5..7.7.."},
+    {"Space bass", SN_SPACEBASS, 100, 0, "1---------------1-------5-------"},
 };
 
 /* ------------------------------------------------------------ chords --- */
@@ -128,6 +186,14 @@ static const stj_part_t STJ_CHORD[] = {
     {"Dark sky", SN_PAD, 100, SHAPE_TRIAD, "x---------------"},
     {"Choir", SN_CHOIR, 100, SHAPE_TRIAD, "x---------------"},
     {"Bent guitar", SN_WEIRDGTR, 70, SHAPE_TRIAD, "x.mx.mx.mx.mx-x-"},
+    {"Monster guitar", SN_DOOMGTR, 95, SHAPE_POWER, "x-----x-x-3-----x-----x-5---3-1-"},
+    {"Boogie guitar", SN_BOOGIEGTR, 72, SHAPE_POWER, "x-x-6-6-x-x-6-6-x-x-6-6-7-7-6-6-"},
+    {"Neon keys", SN_NEON, 70, SHAPE_TRIAD, "x--x--x---x--x--x--x--x---x-x---"},
+    {"Party guitar", SN_PARTYGTR, 80, SHAPE_TRIAD, "x---x-x-.xx-x-x-x---x-x-.xx-x.xx"},
+    {"Noisy guitar", SN_NOISEGTR, 92, SHAPE_POWER, "x-x-m.x-x-x-m.x-x-x-m.x-x-x-x-x-"},
+    {"Surf guitar", SN_SURFGTR, 60, SHAPE_TRIAD, "..x...xx..x...x...x...xx..x.x.x."},
+    {"Funk guitar", SN_SCRATCH, 50, SHAPE_TRIAD, "m.mxm.m.xmmxm.mmm.mxm.m.xm.xm.xm"},
+    {"Stars", SN_STARS, 100, SHAPE_TRIAD, "1-----5-----8---3-----8-----5---"},
 };
 
 /* -------------------------------------------------------------- lead --- */
@@ -143,6 +209,14 @@ static const stj_part_t STJ_LEAD[] = {
     {"Small talk", SN_LEADCLEAN, 60, 0, "f.f.....h.f.....................d.d.....f.d....................."},
     {"Snake", SN_BUZZ, 80, 0, "a-b-c-b-a-.a-.b-c-d-e-d-c-.b-.a."},
     {"Bee", SN_BUZZ, 60, 0, "aba.aba.cbc.dcb.aba.aba.dcd.edc."},
+    {"Slow burn", SN_SOLO, 96, 0, "F-----------d-c-A-------....c-d-F-------h---f---D---c---a-------"},
+    {"Blues guitar", SN_BLUES, 88, 0, "....c-d-F---e-d-c---a-------..a-....c-d-F---h-f-i---h-f-e-d-c-a-"},
+    {"Neon lead", SN_NEONLEAD, 100, 0, "f-----e---d-----c-----d---e-----h-----g---f-----e-----d---c-----"},
+    {"Sing along", SN_LALA, 84, 0, "f-f-g-h---g-f---d---f-----------f-f-g-h---i-h---g---f-----------"},
+    {"Scream", SN_SCREAM, 84, 0, "F-F-F-..d-F-d-c-A-..a-c-D-------F-F-F-..h-F-d-c-K-------h-f-d-.."},
+    {"Surf twang", SN_SURFLEAD, 80, 0, "eeeeffffeeeeeeeeddddeeeeddddddddccccddddccccccccbbbbccccbbbbdddd"},
+    {"Wah wah", SN_WAH, 60, 0, "1..1.7.8..5.7...1..1.7.8..8.7.5."},
+    {"UFO", SN_UFO, 100, 0, "h-----------------------i-------d---------------g-------h-------"},
 };
 
 /* one-bar drum fills, taken in turn (the FX button) */
@@ -165,12 +239,34 @@ typedef struct {
     uint8_t nrung, rung[7];      /* the ladder, quarter tones above home */
     uint8_t pick[4];             /* beat, bass, chords, lead */
     uint8_t alt_snd;             /* the keys' sound while the lead is Off */
+    uint8_t suits[4][3];         /* .. and three more for each knob that suit it: a start picks one of the four */
+    int8_t swing;                /* % of a step moved from the 2nd half of a beat to the 1st; < 0: from every other step */
 } stj_mood_t;
 static const stj_mood_t STJ_MOOD[] = {
-    {"Big Rock", 124, 9, {{0, MAJ}, {6, MAJ}, {20, MAJ}, {10, MAJ}}, 5, {0, 6, 10, 14, 20}, {1, 1, 2, 1}, SN_SOLO},
-    {"Dark", 112, 2, {{0, MIN}, {0, MIN}, {16, MAJ}, {20, MAJ}}, 5, {0, 6, 10, 14, 20}, {8, 7, 6, 5}, SN_LEADCLEAN},
-    {"Fast", 172, 7, {{0, MAJ}, {18, MIN}, {10, MAJ}, {14, MAJ}}, 5, {0, 4, 8, 14, 18}, {3, 2, 4, 3}, SN_LEADCLEAN},
-    {"Weird", 138, 4, {{0, NEU}, {3, NEU}, {0, NEU}, {10, NEU}}, 7, {0, 3, 7, 10, 14, 17, 21}, {11, 9, 11, 9}, SN_BUZZ},
+    {"Big Rock", 124, 9, {{0, MAJ}, {6, MAJ}, {20, MAJ}, {10, MAJ}}, 5, {0, 6, 10, 14, 20}, {1, 1, 2, 1}, SN_SOLO,
+     {{2, 3, 6}, {2, 13, 3}, {1, 4, 13}, {2, 11, 12}}, 0},
+    {"Dark", 112, 2, {{0, MIN}, {0, MIN}, {16, MAJ}, {20, MAJ}}, 5, {0, 6, 10, 14, 20}, {8, 7, 6, 5}, SN_LEADCLEAN,
+     {{19, 9, 7}, {4, 17, 10}, {9, 10, 19}, {8, 18, 11}}, 0},
+    {"Fast", 172, 7, {{0, MAJ}, {18, MIN}, {10, MAJ}, {14, MAJ}}, 5, {0, 4, 8, 14, 18}, {3, 2, 4, 3}, SN_LEADCLEAN,
+     {{4, 5, 16}, {8, 5, 14}, {5, 16, 15}, {2, 14, 15}}, 0},
+    {"Weird", 138, 4, {{0, NEU}, {3, NEU}, {0, NEU}, {10, NEU}}, 7, {0, 3, 7, 10, 14, 17, 21}, {11, 9, 11, 9}, SN_BUZZ,
+     {{8, 9, 5}, {14, 16, 7}, {16, 18, 5}, {10, 7, 17}}, 0},
+    {"Heavy", 78, 4, {{0, MIN}, {0, MIN}, {6, MAJ}, {2, MAJ}}, 5, {0, 6, 10, 14, 20}, {12, 10, 12, 11}, SN_SOLO,
+     {{7, 2, 1}, {3, 7, 14}, {2, 3, 1}, {1, 15, 5}}, 0},
+    {"Blues", 104, 7, {{0, MAJ}, {10, MAJ}, {0, MAJ}, {14, MAJ}}, 5, {0, 6, 10, 14, 20}, {13, 11, 13, 12}, SN_BLUES,
+     {{1, 3, 10}, {6, 1, 15}, {8, 1, 6}, {1, 11, 8}}, 32},
+    {"Night", 112, 6, {{0, MIN}, {16, MAJ}, {6, MAJ}, {20, MAJ}}, 5, {0, 6, 10, 14, 20}, {14, 12, 14, 13}, SN_NEONLEAD,
+     {{6, 9, 10}, {1, 8, 4}, {9, 8, 1}, {6, 3, 5}}, 0},
+    {"Party", 136, 2, {{0, MAJ}, {14, MAJ}, {18, MIN}, {10, MAJ}}, 5, {0, 4, 8, 14, 18}, {15, 13, 15, 14}, SN_LALA,
+     {{6, 10, 1}, {1, 5, 6}, {8, 4, 13}, {3, 6, 2}}, 0},
+    {"Garage", 156, 9, {{0, MAJ}, {0, MAJ}, {10, MAJ}, {6, MAJ}}, 5, {0, 6, 10, 14, 20}, {16, 14, 16, 15}, SN_SCREAM,
+     {{3, 4, 1}, {1, 2, 9}, {5, 4, 1}, {2, 1, 10}}, 0},
+    {"Surf", 164, 4, {{0, MIN}, {20, MAJ}, {16, MAJ}, {14, MAJ}}, 7, {0, 4, 6, 10, 14, 16, 20}, {17, 15, 17, 16}, SN_SURFLEAD,
+     {{3, 5, 6}, {6, 1, 2}, {6, 5, 4}, {3, 4, 1}}, 0},
+    {"Funk", 106, 9, {{0, MIN}, {0, MIN}, {10, MAJ}, {0, MIN}}, 5, {0, 6, 10, 14, 20}, {18, 16, 18, 17}, SN_WAH,
+     {{10, 6, 9}, {13, 6, 9}, {8, 14, 5}, {8, 2, 12}}, -14},
+    {"Space", 80, 5, {{0, MAJ}, {4, MAJ}, {0, MAJ}, {18, MIN}}, 7, {0, 4, 8, 12, 14, 18, 22}, {19, 17, 19, 18}, SN_UFO,
+     {{8, 9, 7}, {4, 7, 12}, {9, 10, 6}, {13, 5, 7}}, 0},
 };
 #define STJ_NMOOD NELEM(STJ_MOOD)
 static const uint8_t STJ_COUNT[4] = {NELEM(STJ_BEAT), NELEM(STJ_BASS), NELEM(STJ_CHORD), NELEM(STJ_LEAD)};

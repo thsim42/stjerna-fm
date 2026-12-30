@@ -76,7 +76,7 @@ static void ms(uint32_t n)                         /* the FM-1 runs on for n ms 
     int32_t o[2 * CTL];
     while (fm1_ms < e) {
         fm1_ms += 5;
-        for (acc += 5 * 44.1 / CTL; acc >= 1; acc--) mix_block(o, CTL);
+        for (acc += 5 * 44.1 / CTL; acc >= 1; acc--) stj_out(o, CTL);
         stj_input();
         if (fm1_ms % 15u < 5u) { stj_leds(); stj_draw(0); }
     }
@@ -86,6 +86,8 @@ static void turn(uint32_t role, int32_t s)
     int32_t d = s < 0 ? -1 : 1;
     for (; s; s -= d) { h_enc[panel.enc[role]] += d; ms(60); }
 }
+static void hold(uint32_t b, uint32_t t) { uint32_t m = 1u << panel.btn[b]; fm1_in.buttons |= m; h_pressed |= m; ms(t); }
+static void let(uint32_t b) { uint32_t m = 1u << panel.btn[b]; fm1_in.buttons &= ~m; h_released |= m; ms(30); }
 static void press(uint32_t b) { uint32_t m = 1u << panel.btn[b]; fm1_in.buttons |= m; h_pressed |= m; ms(80); fm1_in.buttons &= ~m; h_released |= m; ms(30); }
 
 int main(int argc, char **argv)
@@ -168,21 +170,76 @@ int main(int argc, char **argv)
     turn(EN_K2, 1);
     ms(250);
     turn(EN_K2, -3);
-    ms(200);
-    press(B_HOME);
-    ms(600);
-    for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k];
-    check("HOME: menu closed, the mood and its tempo as made", su.open == SUM_NONE && i && song.g[G_BPM] == STJ_MOOD[1].bpm);
     ms(2000);
+    turn(EN_ALGO, 1);
+    ms(250);
+    check("ALGORITHM: the first click shows Bass, the last knob turned", su.open == SUM_VOL && su.part == SUM_BASS && stj_mix_set[1].vol == STJ_VOL_DEF);
+    turn(EN_ALGO, -4);
+    ms(100);
+    shot("12-volume");
+    check(".. four clicks: four steps softer, only Bass", stj_mix_set[1].vol == STJ_VOL_DEF - 4u && stj_mix_set[0].vol == STJ_VOL_DEF);
+    ms(2000);
+    check(".. and it closes", su.open == SUM_NONE);
+    hold(B_HOME, 100);
+    turn(EN_K1, -3);
+    turn(EN_K4, 6);
+    ms(100);
+    shot("13-sound");
+    check("HOME held + KNOB: the sound of a part", su.open == SUM_SOUND && stj_mix_set[0].tone == -3 && stj_mix_set[3].tone == 6);
+    let(B_HOME);
+    check(".. letting go: closed, no question, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -3);
+    hold(B_HOME, 700);
+    check("HOME held alone: the same screen", su.open == SUM_SOUND);
+    let(B_HOME);
+    check(".. letting go: no question", su.open == SUM_NONE);
+    press(B_HOME);
+    ms(300);
+    shot("14-clear");
+    check("HOME pressed: the question, nothing cleared yet", su.open == SUM_CLEAR && stj_mix_set[0].tone == -3);
+    ms(2000);
+    check(".. 2 s later: closed, nothing cleared", su.open == SUM_NONE && stj_mix_set[0].tone == -3 && stj_mix_set[1].vol == STJ_VOL_DEF - 4u);
+    press(B_HOME);
+    press(B_FX);
+    check(".. another button: no, and it does its own thing", su.open == SUM_NONE && stj_mix_set[0].tone == -3 && (stj_rq.act & STJ_FILL_B || stj.fill));
+    press(B_HOME);
+    ms(500);
+    press(B_HOME);
+    ms(100);
+    for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k] && stj_mix_set[k].vol == STJ_VOL_DEF && !stj_mix_set[k].tone;
+    check("HOME HOME: the mood, its tempo, volumes and sounds as made", su.open == SUM_NONE && i && song.g[G_BPM] == STJ_MOOD[1].bpm && stj.mood == 1 && song.playing);
+    ms(2000);
+    while (stj.step != 1) ms(5);
+    press(B_LFO);
     press(B_LFO);
     press(B_FX);
-    ms(300);
-    shot("12-fill-and-louder");
-    check("LFO Louder, FX Fill", stj.loud && stj.fill);
+    ms(400);
+    shot("15-lift-and-fill");
+    check("LFO twice: Lift more, waits for the bar; FX Fill", stj_rq.lift == 2 && !stj.up && stj.fill);
+    ms(2200);
+    check(".. up 4 semitones", stj.up == 8 && !stj_rq.lift);
+    for (k = 0; k < 4u; k++) press(B_LFO);
+    check("LFO four times: taken back", !stj_rq.lift);
+    ms(4500);
+    check(".. and the Lift ends", !stj.up);
+    while (stj.step != 1) ms(5);
+    press(B_ENV);
+    press(B_ARP);
+    check("ENV then ARP: the latest counts", (stj_rq.act & STJ_BAR_B) == STJ_STUT_B);
+    ms(2300);
+    check("ARP: Stutter", stj.stut);
+    ms(2200);
+    check(".. ends", !stj.stut);
+    while (stj.step != 1) ms(5);
+    press(B_ENV);
+    ms(2500);
+    shot("16-tape");
+    check("ENV: Tape stop", stj.tape);
+    ms(2200);
+    check(".. ends, still playing", !stj.tape && song.playing);
     fm1_in.notes = 0x20;
     ms(300);
-    shot("13-you-play");
-    check("a key: you are the lead", stj.guest);
+    shot("17-you-play");
+    check("a key: you are the lead, and ALGORITHM's part", stj.guest && su.part == SUM_LEAD);
     fm1_in.notes = 0;
     ms(6000);
     check(".. and the lead comes back", !stj.guest);
@@ -194,30 +251,44 @@ int main(int argc, char **argv)
     fm1_in.buttons = 0;
     ms(100);
     check("OCT- and OCT+ together (update mode): no octave", song.octave == 1);
-    press(B_GLO);
-    ms(50);
-    shot("14-about");
-    check("GLO: about", su.open == SUM_ABOUT);
-    press(B_SAVE);
-    check(".. any button closes it", su.open == SUM_NONE);
-    for (k = B_OCTDN; k <= B_OCTUP; k++) {
-        press(B_GLO);
-        i = su.open == SUM_ABOUT;
-        press(k);
-        ms(100);
-        check(".. OCT- and OCT+ too, and the octave stays", i && su.open == SUM_NONE && song.octave == 1);
-    }
     press(B_OCTDN);
     check(".. then OCT- works as before", song.octave == 0);
-    press(B_SAVE);
-    ms(100);
-    check("an unused button says so", su.msg != 0);
-    ms(2000);
-    press(B_ENV);
+    for (k = 0; k < 4u; k++) {
+        static const uint8_t R[4] = {B_GLO, B_SEQ, B_SAVE, B_REC};
+        ms(2000);
+        press(R[k]);
+        check("an unused button says so", su.msg != 0 && su.open == SUM_NONE);
+    }
+    ms(57000);
+    check("a minute without a touch: not yet", su.open == SUM_NONE);
+    ms(4000);
+    shot("18-star");
+    check(".. the star", su.open == SUM_STAR && song.playing);
+    ms(10000);
+    shot("19-credits");
+    check(".. the version and credits", su.open == SUM_ABOUT);
+    ms(10000);
+    check(".. the star again", su.open == SUM_STAR);
+    press(B_FX);
+    check(".. a touch: back, and the button works", su.open == SUM_NONE && (stj_rq.act & STJ_FILL_B || stj.fill));
+    hold(B_PLAY, 200);
+    check("PLAY down: still playing", song.playing);
+    let(B_PLAY);
+    check("PLAY let go: it stops", !song.playing);
+    press(B_ARP);
+    press(B_LFO);
+    check("ARP, LFO while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj_rq.lift);
+    hold(B_PLAY, 900);
+    let(B_PLAY);
+    check("PLAY held from a stop: it just starts", song.playing && !stj.end && !(stj_rq.act & STJ_END_B));
+    ms(3000);
+    hold(B_PLAY, 700);
+    check("PLAY held: the big finish", song.playing && (stj.end || (stj_rq.act & STJ_END_B)));
+    let(B_PLAY);
     ms(6000);
-    check("ENV End: it stops", !song.playing);
+    check(".. it stops by itself", !song.playing);
     stj_draw(3);
-    shot("15-update");
+    shot("20-update");
     ms(50);
     for (i = 0; i < 5u; i++)                       /* every name in every menu */
         for (su.open = (uint8_t)i, su.moved = 1, su.sel = 0; su.sel < su_count(i); su.sel++) { su.t = fm1_ms; stj_draw(0); }

@@ -139,7 +139,85 @@ def metronome(g):                                         # tempo
     g.line([(16, 21), (25, 5)], 2.4); g.ell(20, 7, 25.4, 12.4)
 
 
-ICONS = (("BEAT", drum), ("BASS", speaker), ("CHORD", guitar), ("LEAD", note), ("STAR", star), ("TEMPO", metronome))
+def again(g):                                             # back to the start: an arrow that turns round
+    g.arc(16.5, 17, 10.5, -140, 150, 4)
+    g.poly([(1.5, 11.5), (14.5, 13.5), (6.5, 2.5)])
+
+
+# the moods
+def bolt(g):                                              # Big Rock
+    g.poly([(19, 1), (5, 18), (14.5, 18), (11, 31), (27, 12.5), (17.5, 12.5)])
+
+
+def raincloud(g):                                         # Dark
+    g.ell(2, 8, 15, 20); g.ell(9, 2, 24, 18); g.ell(18, 8, 30, 20); g.rr(7, 12, 25, 20, 2)
+    for x in (9, 17, 25):
+        g.line([(x, 23.5), (x - 2.5, 29)], 2.4)
+
+
+def faster(g):                                            # Fast
+    for x in (1, 11, 21):
+        g.poly([(x, 5), (x + 4, 5), (x + 10, 16), (x + 4, 27), (x, 27), (x + 6, 16)])
+
+
+def spiral(g):                                            # Weird
+    g.line([(16 + (1 + a / 85) * math.cos(math.radians(a)), 16 + (1 + a / 85) * math.sin(math.radians(a)))
+            for a in range(0, 1040, 8)], 2.5)
+
+
+def weight(g):                                            # Heavy
+    g.ell(9.5, 1, 22.5, 14); g.ell(13, 4.5, 19, 10.5, 0)
+    g.poly([(7.5, 10.5), (24.5, 10.5), (30.5, 30), (1.5, 30)])
+
+
+def shades(g):                                            # Blues
+    g.rr(1, 9, 31, 12.5, 1); g.rr(2, 9, 14.6, 23, 5); g.rr(17.4, 9, 30, 23, 5)
+    g.line([(5.5, 18), (9.5, 13.5)], 1.6, 0); g.line([(21, 18), (25, 13.5)], 1.6, 0)
+
+
+def moon(g):                                              # Night
+    g.ell(3, 3, 29, 29); g.ell(11, -1, 33, 21, 0)
+    g.poly([(23, 5), (24.6, 9.4), (29, 11), (24.6, 12.6), (23, 17), (21.4, 12.6), (17, 11), (21.4, 9.4)])
+
+
+def balloon(g):                                           # Party
+    g.ell(6, 1, 26, 23); g.poly([(16, 21), (20, 26), (12, 26)])
+    g.line([(16, 26), (14.5, 28.5), (17, 31)], 1.7)
+    g.arc(16, 11.5, 6, 195, 260, 1.9, 0)
+
+
+def garage(g):                                            # Garage
+    g.poly([(16, 1), (31, 12), (31, 15), (1, 15), (1, 12)]); g.rr(4, 12, 28, 30, 0)
+    for y in (16, 20, 24):
+        g.rr(8, y, 24, y + 2.4, 0, 0)
+    g.rr(8, 28, 24, 30.2, 0, 0)
+
+
+def wave(g):                                              # Surf
+    g.ell(3, 3, 29, 29); g.ell(11, 8, 28, 25, 0); g.poly([(17, 0), (32, 0), (32, 22), (21, 9)], 0)
+    g.ell(16, 6, 24, 13); g.rr(3, 16, 11.5, 29, 0); g.rr(1, 25, 31, 30, 2)
+
+
+def disco(g):                                             # Funk
+    g.line([(16, 0), (16, 6)], 1.8); g.ell(4, 5.5, 28, 29.5)
+    for y in (11.5, 17.5, 23.5):
+        g.rr(3, y - .7, 29, y + .7, 0, 0)
+    for w in (3.6, 9):
+        g.line([(16 + w * math.sin(a / 10), 17.5 - 12 * math.cos(a / 10)) for a in range(0, 32)], 1.4, 0)
+        g.line([(16 - w * math.sin(a / 10), 17.5 - 12 * math.cos(a / 10)) for a in range(0, 32)], 1.4, 0)
+
+
+def planet(g):                                            # Space
+    p = [(15.5 * math.cos(math.radians(a)), 4.6 * math.sin(math.radians(a))) for a in range(0, 361, 5)]
+    r = [(16 + x * .92 + y * .39, 16 - x * .39 + y * .92) for x, y in p]
+    g.line(r, 2.4); g.ell(7.5, 7.5, 24.5, 24.5)
+    g.line(r[1:36], 5.4, 0); g.line(r[0:37], 2.4)
+
+
+ICONS = (("BEAT", drum), ("BASS", speaker), ("CHORD", guitar), ("LEAD", note), ("STAR", star), ("TEMPO", metronome),
+         ("AGAIN", again), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
+         ("BLUES", shades), ("NIGHT", moon), ("PARTY", balloon), ("GARAGE", garage), ("SURF", wave), ("FUNK", disco),
+         ("SPACE", planet))                               # (from MOOD on: the moods in STJ_MOOD's order)
 
 
 def c_bytes(name, b):

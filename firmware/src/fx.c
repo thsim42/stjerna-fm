@@ -913,6 +913,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     else {
 #ifdef STJERNA
         stj_amp(t, b, n);
+        stj_mix(t, b, n);
 #endif
         track_dist(t, b, n);
         if (t->p[P_ITYPE] | t->ins_run)

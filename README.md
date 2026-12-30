@@ -4,32 +4,36 @@
 
 Stjerna FM is firmware for the **M-VAVE FM-1** pocket synthesizer. Press PLAY and a band plays. Turn a knob and it plays something else. Everything is made to fit together, whatever you choose.
 
-## How to play (version 0.11)
+## How to play (version 0.2)
+
+Switch it on and it has already picked a mood and a band for you, a different one each time. Press PLAY.
 
 | Control | What it does |
 | --- | --- |
-| **PLAY** | starts and stops |
-| **PRESETS** | the mood: Big Rock, Dark, Fast, Weird. A mood sets everything at once |
+| **PLAY** | starts and stops. Hold it for the big finish |
+| **PRESETS** | the mood: Big Rock, Dark, Fast, Weird, Heavy, Blues, Night, Party, Garage, Surf, Funk, Space. A mood sets everything at once |
 | **KNOB 1, 2, 3, 4** | Beat, Bass, Chords, Lead. The first click opens a menu, the next ones move through it. Stop turning, and what is marked is chosen after a moment, in time with the music |
+| **ALGORITHM** | the volume of the part you touched last |
+| **HOME held + KNOB 1, 2, 3, 4** | the sound of each part, dark to bright |
 | **SELECT** | slower, faster |
 | **FX** | Fill: the drummer shows off |
 | **SCL** | Break: everybody stops, and comes back in together |
-| **LFO** | Louder, for four bars |
-| **ENV** | End: a proper ending |
-| **HOME** | back to the mood as it was made. Always sounds good |
+| **ENV** | Tape: the band sinks to a stop like a tape somebody holds, then goes on |
+| **LFO** | Lift: the band moves up for two bars. Press it two or three times to go higher, four times to change your mind |
+| **ARP** | Stutter: the band gets stuck for a bar |
+| **HOME** | "Clear effects?" Press HOME again and everything you changed goes back to how the mood was made. Always sounds good |
 | **The keys** | you play the lead. White keys always fit; black keys bend into the note |
 | **OCT-, OCT+** | the keys lower, higher |
 | **MASTER** | volume |
-| **GLO** | version and credits |
 
-A keyboard or wind instrument on MIDI IN plays the lead sound too. ALGORITHM and the other buttons do nothing yet, and nothing is saved: the FM-1 always starts with Big Rock.
+A keyboard or wind instrument on MIDI IN plays the lead sound too. GLO, EDIT, SEQ, SAVE and REC do nothing yet, and nothing is saved. Leave it alone for a minute and the star comes up, with the version and the credits.
 
 ## Install and build
 
 - **Install it:** <https://thsim42.github.io/stjerna-fm/>, in Chrome or Edge. Help: [INSTALL-TEST-BUILD.md](INSTALL-TEST-BUILD.md). One file works on every FM-1, with the old or the new flash chip.
 - **Build it:** GitHub builds every push (`.github/workflows/build.yml`). To build it yourself: [BUILDING.md](BUILDING.md).
 - **Version:** `STJERNA_VERSION` in `firmware/src/stjerna.h`.
-- **Identity:** the FM-1 answers installers with `FM-1_97853762` (`FM-1_9`, then STJERNA on a phone keypad) and the version's digits: version 0.11 is `FM-1_97853762011`.
+- **Identity:** the FM-1 answers installers with `FM-1_97853762` (`FM-1_9`, then STJERNA on a phone keypad) and the version's digits: version 0.2 is `FM-1_9785376202`.
 
 ## Your saved work when you switch firmware
 

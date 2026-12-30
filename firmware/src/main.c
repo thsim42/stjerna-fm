@@ -98,11 +98,43 @@ static void boot_leds(void)
         fm1_led_anim_start(settings_leds == LEDS_DIM || settings_leds == LEDS_DIM_LO);
 }
 
+#ifdef STJERNA
+/* Stjerna FM: something different at every power-on. The FM-1 has no clock and no random source, and nothing is saved:
+ * what the RAM holds when the power comes (.noinit: nobody clears it), the last bits of the battery's and the MASTER
+ * knob's voltage, and a count that lives through a reset are stirred together */
+static uint32_t stj_dice_st __attribute__((section(".noinit")));
+static void stj_stir(uint32_t v)
+{
+    stj_dice_st = (stj_dice_st ^ v) * 16777619u;
+    stj_dice_st ^= stj_dice_st >> 15;
+}
+static void stj_dice_ram(void)                /* first thing: before anybody writes there */
+{
+    const uint8_t *p = (const uint8_t *)proj_slot;
+    uint32_t i;
+    for (i = 0; i + 3u < sizeof proj_slot; i += 4u)
+        stj_stir((uint32_t)p[i] | (uint32_t)p[i + 1u] << 8 | (uint32_t)p[i + 2u] << 16 | (uint32_t)p[i + 3u] << 24);
+    stj_stir(0x9E3779B9u);
+}
+static uint32_t stj_dice(void)                /* before the scan runs: it owns the ADC then */
+{
+    uint32_t i;
+    for (i = 0; i < 24u; i++) {
+        stj_stir((uint32_t)fm1_adc_read(i & 1u ? FM1_ADC_BATT : FM1_ADC_MASTER));
+        stj_stir(fm1_ticks());
+    }
+    return stj_dice_st ^ stj_dice_st >> 16;
+}
+#endif
+
 static void fm1_main(void)
 {
     uint32_t ms;
 #if FELUCCA_CPU2
     uint8_t c1_told = 0;                                /* 2ND CORE MISREAD shown (and ON cleared) */
+#endif
+#ifdef STJERNA
+    stj_dice_ram();
 #endif
     persist_boot();
 #if FELUCCA_OTA
@@ -138,7 +170,8 @@ static void fm1_main(void)
     panel_init();
     felucca_init();
 #ifdef STJERNA
-    stj_init(0);                              /* Big Rock, stopped */
+    stj_init(0);
+    stj_surprise(stj_dice());                 /* a random mood with random parts, stopped */
 #endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
