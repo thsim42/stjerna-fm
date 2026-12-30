@@ -3,8 +3,7 @@
 #   install-stjerna-fm-<commit>.html  one-file installer page with the package inside (Chrome or Edge)
 #   stjerna-fm-<commit>-app.bin    the bare app, for debugging
 # On main, the installer page is also published to GitHub Pages: one permanent link, always the latest build
-# (https://thsim42.github.io/stjerna-fm/). That part is skipped while the repository is private (free GitHub plans have no
-# Pages for private repositories); once it is public it needs Settings > Pages > Source: GitHub Actions.
+# (https://thsim42.github.io/stjerna-fm/). It needs a public repository and Settings > Pages > Source: GitHub Actions.
 # See INSTALL-TEST-BUILD.md for loading it onto an FM-1.
 name: build
 

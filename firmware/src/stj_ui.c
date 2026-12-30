@@ -4,8 +4,10 @@
  *
  * KNOB 1..4 (Beat, Bass, Chords, Lead), PRESETS (Mood): the first click opens the menu and changes nothing; the next
  * ones move through it, stopping at both ends; 1.5 s without a turn chooses what is marked (a small ring runs down) and
- * closes it. SELECT: the tempo. FX Fill, SCL Break, ENV End, LFO Louder; HOME: the mood as it was made; GLO: about;
- * OCT- OCT+: the keys lower, higher. */
+ * closes it. SELECT: the tempo. ALGORITHM: the volume of the part touched last (its knob, or the keys: Lead).
+ * FX Fill, SCL Break, ENV Tape stop, LFO Lift, ARP Stutter. PLAY: start, stop; held: the big finish.
+ * HOME: "Clear effects?", HOME again clears; held, KNOB 1..4 set the sound of each part, dark to bright.
+ * OCT- OCT+: the keys lower, higher. A minute without a touch: the star, and the version and credits by turns. */
 #include "stj_fonts.h"
 #include "stj_art.h"
 
@@ -13,7 +15,10 @@
 #define SU_CHOOSE 1500u                 /* ms without a turn: chosen */
 #define SU_LOOK 4000u                   /* ms an untouched menu stays */
 #define SU_MSG 1600u
-enum { SUM_BEAT, SUM_BASS, SUM_CHORD, SUM_LEAD, SUM_MOOD, SUM_TEMPO, SUM_ABOUT, SUM_NONE };
+#define SU_HOLD 500u                    /* PLAY, HOME held */
+#define SU_IDLE 60000u                  /* nothing touched: the star */
+#define SU_IDLE_TURN 10000u             /* .. and the credits, by turns */
+enum { SUM_BEAT, SUM_BASS, SUM_CHORD, SUM_LEAD, SUM_MOOD, SUM_TEMPO, SUM_VOL, SUM_SOUND, SUM_CLEAR, SUM_STAR, SUM_ABOUT, SUM_NONE };
 
 #define SC_BG RGB(8, 16, 44)            /* night blue */
 #define SC_CARD RGB(20, 36, 82)
@@ -21,20 +26,24 @@ enum { SUM_BEAT, SUM_BASS, SUM_CHORD, SUM_LEAD, SUM_MOOD, SUM_TEMPO, SUM_ABOUT, 
 #define SC_SOFT RGB(172, 192, 236)
 #define SC_LOW RGB(66, 88, 146)
 #define SC_STAR RGB(255, 226, 56)
-static const uint16_t SU_COL[7] = {RGB(255, 146, 40), RGB(74, 224, 130), RGB(84, 200, 255), RGB(255, 128, 188),
-                                   SC_STAR, RGB(255, 255, 255), RGB(255, 255, 255)};
-static const uint8_t SU_ICON[7] = {SI_BEAT, SI_BASS, SI_CHORD, SI_LEAD, SI_STAR, SI_TEMPO, SI_STAR};
-static const char *const SU_NAME[7] = {"Beat", "Bass", "Chords", "Lead", "Mood", "Tempo", "About"};
+static const uint16_t SU_COL[6] = {RGB(255, 146, 40), RGB(74, 224, 130), RGB(84, 200, 255), RGB(255, 128, 188),
+                                   SC_STAR, RGB(255, 255, 255)};
+static const uint8_t SU_ICON[6] = {SI_BEAT, SI_BASS, SI_CHORD, SI_LEAD, SI_STAR, SI_TEMPO};
+static const char *const SU_NAME[6] = {"Beat", "Bass", "Chords", "Lead", "Mood", "Tempo"};
 
 static struct {
     uint8_t open, sel, moved;           /* the menu open (SUM_*), what is marked, turned since it opened */
     uint8_t force, shown;               /* draw all again; the screen drawn (SUM_*) */
     uint8_t oct_used;                   /* OCT- and OCT+ down together: no octave */
+    uint8_t part;                       /* the part touched last: ALGORITHM is its volume */
+    uint8_t play_dn, home_dn;           /* PLAY, HOME: 1 down, 2 down and done with (letting go does nothing) */
+    uint32_t play_t, home_t;            /* .. since */
+    uint32_t touch;                     /* the last touch of anything */
     uint32_t t0, t;                     /* opened; the last turn */
     const char *msg;
     uint32_t msg_t;
     uint32_t sig[8];                    /* what each place shows */
-} su = {.open = SUM_NONE, .force = 1, .shown = 255};
+} su = {.open = SUM_NONE, .part = SUM_LEAD, .force = 1, .shown = 255};
 
 /* the look: Felucca's own screens (UPDATE, the panel set-up) in Stjerna's colours too */
 static void stj_look(void)
@@ -172,7 +181,7 @@ static void su_home(void)
     char b[8];
     if (su_new(0, m | wait << 4 | (uint32_t)song.g[G_BPM] << 8)) {
         cv_begin(240, SU_HEAD, SC_BG);
-        su_icon(8, 5, SI_STAR, SC_STAR, SC_BG);
+        su_icon(8, 5, SI_MOOD + m, SC_STAR, SC_BG);
         cv_text(48, 3, &AF_B, stj_name(4, m), wait ? SC_SOFT : SC_STAR);
         su_num(b, (uint32_t)song.g[G_BPM]);
         cv_text_r(200, 8, &AF_B, b, SC_TEXT, SC_BG);
@@ -204,9 +213,10 @@ static void su_home(void)
         su.msg = 0;
     on = stj_rq.act;
     on = ((on & STJ_FILL_B) || (stj.fill && !stj.end) ? 1u : 0u) | ((on & STJ_BREAK_B) || stj.brk ? 2u : 0u) |
-         ((on & STJ_END_B) || stj.end ? 4u : 0u) | ((on & STJ_LOUD_B) || stj.loud ? 8u : 0u);
+         ((on & STJ_TAPE_B) || stj.tape ? 4u : 0u) | (stj_rq.lift || stj.up ? 8u : 0u) |
+         ((on & STJ_STUT_B) || stj.stut ? 16u : 0u);
     if (su_new(6, su.msg ? 0x80000000u | ((uint32_t)(uintptr_t)su.msg & 0xFFFFFFFu) : (uint32_t)song.playing << 8 | on)) {
-        static const char *const ACT[4][2] = {{"FX", "Fill"}, {"SCL", "Break"}, {"ENV", "End"}, {"LFO", "Louder"}};
+        static const char *const ACT[5][2] = {{"FX", "Fill"}, {"SCL", "Break"}, {"ENV", "Tape"}, {"LFO", "Lift"}, {"ARP", "Stutter"}};
         cv_begin(240, 240 - SU_HEAD - 4 * SU_ROW, SC_BG);
         if (su.msg)
             cv_text_in(0, 5, 240, &AF_M, su.msg, SC_STAR, SC_BG);
@@ -216,13 +226,15 @@ static void su_home(void)
                 cv_rect(x + i * 2, 7 + i, 2, 17 - 2 * i, SC_STAR);
             cv_text(x + 24, 1, &AF_B, "Press PLAY", SC_TEXT);
         } else
-            for (k = 0; k < 4u; k++) {
+            for (k = 0; k < 5u; k++) {
+                static const uint8_t X[6] = {0, 40, 88, 134, 178, 240};
                 int hit = (int)((on >> k) & 1u);
                 uint16_t bg = hit ? SC_STAR : SC_BG;
+                int32_t w = X[k + 1u] - X[k];
                 if (hit)
-                    cv_rrect((int32_t)k * 60 + 2, 0, 56, 30, 6, bg, SC_BG);
-                cv_text_in((int32_t)k * 60, -1, 60, &AF_S, ACT[k][0], hit ? SC_BG : SC_SOFT, bg);
-                cv_text_in((int32_t)k * 60, 10, 60, &AF_M, ACT[k][1], hit ? SC_BG : SC_TEXT, bg);
+                    cv_rrect(X[k] + 1, 0, w - 2, 30, 6, bg, SC_BG);
+                cv_text_in(X[k], -1, w, &AF_S, ACT[k][0], hit ? SC_BG : SC_SOFT, bg);
+                cv_text_in(X[k], 10, w, &AF_M, ACT[k][1], hit ? SC_BG : SC_TEXT, bg);
             }
         cv_blit(0, SU_HEAD + 4 * SU_ROW);
     }
@@ -238,7 +250,7 @@ static void su_title(uint32_t m)
     cv_text(50, 9, &AF_B, SU_NAME[m], SC_BG);
     if (m < 4u)
         su_knobs(180, 17, m, SC_BG, ux_mix(SU_COL[m], SC_BG, 35), SU_COL[m]);
-    else if (m < SUM_ABOUT)
+    else
         cv_text_r(230, 14, &AF_M, m == SUM_MOOD ? "PRESETS" : "SELECT", SC_BG, SU_COL[m]);
     cv_blit(0, 0);
 }
@@ -274,7 +286,9 @@ static void su_menu(void)
                 cv_rrect(4, 2, 222, SU_ITEM - 4, 8, bg, SC_BG);
             if (it == now)                               /* what plays now */
                 cv_rrect(13, 14, 10, 10, 5, sel ? SC_BG : SU_COL[m], bg);
-            cv_text_on(34, 6, &AF_B, stj_name(m, it), sel ? SC_BG : SC_TEXT, bg);
+            if (m == SUM_MOOD)                           /* a mood has a picture of its own */
+                su_icon(32, 3, SI_MOOD + it, sel ? SC_BG : SC_STAR, bg);
+            cv_text_on(m == SUM_MOOD ? 74 : 34, 6, &AF_B, stj_name(m, it), sel ? SC_BG : SC_TEXT, bg);
             if (sel && left >= 0)
                 su_ring(200, 9, left, SC_BG, bg);
         }
@@ -310,6 +324,56 @@ static void su_tempo(void)
         cv_blit(0, 80);
     }
 }
+static void su_volume(void)
+{
+    uint32_t p = su.part & 3u, v = stj_mix_set[p].vol, i;
+    if (su_new(0, p)) {
+        cv_begin(240, SU_TITLE, SU_COL[p]);
+        su_icon(8, 6, SU_ICON[p], SC_BG, SU_COL[p]);
+        cv_text(50, 9, &AF_B, SU_NAME[p], SC_BG);
+        cv_text_r(230, 14, &AF_M, "ALGORITHM", SC_BG, SU_COL[p]);
+        cv_blit(0, 0);
+        lcd_fill(0, SU_TITLE, 240, 240 - SU_TITLE, SC_BG);
+    }
+    if (su_new(1, p << 8 | v)) {
+        cv_begin(240, 124, SC_BG);
+        cv_text_in(0, 0, 240, &AF_B, v ? "Volume" : "Silent", SC_TEXT, SC_BG);
+        for (i = 1; i <= STJ_VOL_MAX; i++) {             /* steps that grow; the one it was made with has a dot */
+            int32_t h = 12 + (int32_t)i * 4, x = 8 + (int32_t)(i - 1u) * 16;
+            cv_rrect(x, 106 - h, 13, h, 3, i <= v ? SU_COL[p] : SC_CARD, SC_BG);
+            if (i == STJ_VOL_DEF)
+                cv_rrect(x + 3, 113, 7, 7, 3, SC_SOFT, SC_BG);
+        }
+        cv_blit(0, 70);
+    }
+}
+static void su_sound(void)                               /* HOME held: four knobs, dark to bright */
+{
+    uint32_t k;
+    if (su_new(0, SUM_SOUND)) {
+        lcd_fill(0, 44, 240, 12, SC_BG);
+        cv_begin(240, 44, SC_BG);
+        cv_text_in(0, 0, 240, &AF_B, "Sound", SC_STAR, SC_BG);
+        cv_text(52, 27, &AF_S, "Dark", SC_SOFT);
+        cv_text_r(228, 27, &AF_S, "Bright", SC_SOFT, SC_BG);
+        cv_blit(0, 6);
+        cv_begin(240, 26, SC_BG);
+        cv_text_in(0, 2, 240, &AF_M, "Turn KNOB 1 2 3 4", SC_TEXT, SC_BG);
+        cv_blit(0, 214);
+    }
+    for (k = 0; k < 4u; k++) {
+        int32_t t = stj_mix_set[k].tone, x = 140 + t * 13;
+        if (!su_new(1u + k, (uint32_t)(t + 8)))
+            continue;
+        cv_begin(240, SU_ROW, SC_BG);
+        cv_rrect(4, 1, 232, SU_ROW - 3, 8, SC_CARD, SC_BG);
+        su_icon(10, 4, SU_ICON[k], SU_COL[k], SC_CARD);
+        cv_rrect(54, 16, 172, 7, 3, SC_LOW, SC_CARD);
+        cv_rect(139, 11, 3, 17, SC_LOW);                 /* as it was made */
+        cv_rrect(x - 9, 10, 19, 19, 9, SU_COL[k], SC_CARD);
+        cv_blit(0, 50 + k * SU_ROW);
+    }
+}
 static void su_about(void)
 {
     static const char *const T[7] = {"Built on Felucca 1.8.4 by", "Leo Kuroshita, Hugelton Instruments", "",
@@ -328,8 +392,33 @@ static void su_about(void)
         cv_text(14, (int32_t)i * 16, &AF_S, T[i], SC_SOFT);
     cv_blit(0, 62);
     cv_begin(240, 24, SC_BG);
-    cv_text(14, 2, &AF_M, "Press any button", SC_TEXT);
+    cv_text(14, 2, &AF_M, "Touch anything to play", SC_TEXT);
     cv_blit(0, 206);
+}
+/* HOME pressed once: the question. The bar runs down; nothing happens when it is empty */
+#define SU_CLEAR 2000u
+static void su_clear(void)
+{
+    uint32_t e = fm1_ms - su.t0;
+    int32_t w = e >= SU_CLEAR ? 0 : (int32_t)(200u - e * 200u / SU_CLEAR);
+    if (su_new(0, SUM_CLEAR)) {
+        lcd_fill(0, 0, 240, 240, SC_BG);
+        cv_begin(240, 80, SC_BG);
+        su_icon(104, 0, SI_AGAIN, SC_STAR, SC_BG);
+        cv_text_in(0, 44, 240, &AF_B, "Clear effects?", SC_STAR, SC_BG);
+        cv_blit(0, 24);
+        cv_begin(240, 80, SC_BG);
+        cv_text_in(0, 0, 240, &AF_B, "Press HOME", SC_TEXT, SC_BG);
+        cv_text_in(0, 28, 240, &AF_B, "again to clear", SC_TEXT, SC_BG);
+        cv_blit(0, 112);
+    }
+    if (su_new(1, (uint32_t)w / 2u)) {
+        cv_begin(200, 14, SC_BG);
+        cv_rrect(0, 0, 200, 14, 7, SC_CARD, SC_BG);
+        if (w > 13)
+            cv_rrect(0, 0, w, 14, 7, SC_STAR, SC_BG);
+        cv_blit(20, 196);
+    }
 }
 static void su_update(uint32_t left)                     /* OCT- and OCT+ held: update mode in a moment (main.c) */
 {
@@ -359,7 +448,16 @@ static void stj_draw(uint32_t uboot)
         su_home();
     else if (su.open == SUM_TEMPO)
         su_tempo();
-    else if (su.open == SUM_ABOUT)
+    else if (su.open == SUM_VOL)
+        su_volume();
+    else if (su.open == SUM_SOUND)
+        su_sound();
+    else if (su.open == SUM_CLEAR)
+        su_clear();
+    else if (su.open == SUM_STAR) {
+        if (su_new(0, SUM_STAR))
+            stj_splash();
+    } else if (su.open == SUM_ABOUT)
         su_about();
     else
         su_menu();
@@ -379,10 +477,23 @@ static void su_choose(void)                              /* the open menu closes
     }
     su.open = SUM_NONE;
 }
+/* a menu of the kind that closes itself, and waits for a choice */
+#define SU_LISTS(m) ((m) <= SUM_MOOD)
+#define SU_MENUS(m) ((m) <= SUM_VOL)
 static void su_turn(uint32_t m, int32_t s)
 {
+    if (m < 4u)
+        su.part = (uint8_t)m;
+    if (su.home_dn && m < 4u) {                          /* HOME held: this part's sound, at once */
+        stj_mix_set[m].tone = (int8_t)clamp(stj_mix_set[m].tone + s, -STJ_TONE_MAX, STJ_TONE_MAX);
+        su.home_dn = 2;
+        su.open = SUM_SOUND;
+        return;
+    }
+    if (su.home_dn)
+        su.home_dn = 2;                                  /* (HOME with another knob: no question when it is let go) */
     if (su.open != m) {                                  /* the first click: opens, changes nothing */
-        if (su.open < SUM_TEMPO)
+        if (SU_LISTS(su.open))
             su_choose();                                 /* (another knob: the first one's choice counts) */
         su.open = (uint8_t)m;
         su.sel = (uint8_t)(m < 4u ? su_cur(m) : m == SUM_MOOD ? su_mood() : 0u);
@@ -396,18 +507,37 @@ static void su_turn(uint32_t m, int32_t s)
     su.moved = 1;
     if (m == SUM_TEMPO)
         song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s * 2, SU_BPM_LO, SU_BPM_HI);
+    else if (m == SUM_VOL)
+        stj_mix_set[su.part & 3u].vol = (uint8_t)clamp((int32_t)stj_mix_set[su.part & 3u].vol + s, 0, (int32_t)STJ_VOL_MAX);
     else
         su.sel = (uint8_t)clamp((int32_t)su.sel + s, 0, (int32_t)su_count(m) - 1);
 }
+static int su_ready(void)
+{
+    if (!song.playing)
+        su_say("Press PLAY first");
+    return song.playing;
+}
 static void su_act(uint32_t a)
 {
-    if (!song.playing) {
-        su_say("Press PLAY first");
+    if (!su_ready())
         return;
-    }
     fm1_irq_off();
+    if (a & STJ_BAR_B)                                   /* Tape or Stutter: the latest */
+        stj_rq.act &= (uint8_t)~STJ_BAR_B;
     stj_rq.act |= (uint8_t)a;
     fm1_irq_on();
+}
+static void su_lift(void)                                /* presses before the bar are counted; the fourth takes it back */
+{
+    static const char *const T[4] = {"No Lift", "Lift a little", "Lift more", "Lift the most"};
+    uint32_t v;
+    if (!su_ready())
+        return;
+    fm1_irq_off();
+    v = stj_rq.lift = (stj_rq.lift + 1u) & 3u;
+    fm1_irq_on();
+    su_say(T[v]);
 }
 static void su_octave(int32_t d)
 {
@@ -417,48 +547,99 @@ static void su_octave(int32_t d)
 }
 static void stj_input(void)
 {
-    static const uint8_t ROLE[6] = {EN_K1, EN_K2, EN_K3, EN_K4, EN_PRESET, EN_SELECT};
+    static const uint8_t ROLE[7] = {EN_K1, EN_K2, EN_K3, EN_K4, EN_PRESET, EN_SELECT, EN_ALGO};   /* SUM_BEAT .. SUM_VOL */
+    static uint32_t keys;
     uint32_t rel, p = fm1_input_edges(&rel), b, oct = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
-    for (b = 0; b < 6u; b++) {
-        int32_t s = panel_enc(ROLE[b]);
-        if (s)
-            su_turn(b, s);
+    uint32_t now = fm1_in.notes & 0x7FFFFFFu;
+    int32_t turn[7], any = 0;
+    for (b = 0; b < 7u; b++)
+        any |= turn[b] = panel_enc(ROLE[b]);
+    if (now & ~keys)
+        su.part = SUM_LEAD;
+    keys = now;
+    if (any || p || rel || now || fm1_in.buttons) {      /* a touch: the star goes, and what was touched works */
+        su.touch = fm1_ms;
+        if (su.open == SUM_STAR || su.open == SUM_ABOUT)
+            su.open = SUM_NONE;
     }
-    (void)panel_enc(EN_ALGO);
+    for (b = 0; b < NB; b++) {
+        uint32_t bit = 1u << panel.btn[b];
+        if ((p & bit) && b == B_HOME) {                  /* (before the knobs: they ask whether it is held) */
+            su.home_dn = su.open == SUM_CLEAR ? 2u : 1u;
+            su.home_t = fm1_ms;
+            if (su.home_dn == 2u) {                      /* HOME again: clear */
+                su.open = SUM_NONE;
+                stj_rq.home = 1;
+                su_say("All clear");
+            }
+        }
+    }
+    for (b = 0; b < 7u; b++)
+        if (turn[b])
+            su_turn(b, turn[b]);
     if ((fm1_in.buttons & oct) == oct)
         su.oct_used = 1;                                 /* (both: update mode, main.c) */
     for (b = 0; b < NB; b++) {
         uint32_t bit = 1u << panel.btn[b];
         if ((rel & bit) && (b == B_OCTDN || b == B_OCTUP) && !su.oct_used)
             su_octave(b == B_OCTUP ? 1 : -1);
-        if (!(p & bit) || b == B_OCTDN || b == B_OCTUP)
+        if (!(p & bit) || b == B_OCTDN || b == B_OCTUP || b == B_HOME)
             continue;
-        if (su.open == SUM_ABOUT) {
+        if (su.open == SUM_CLEAR)                        /* any other button: no, and it does what it does */
             su.open = SUM_NONE;
-            if (b != B_PLAY && b != B_HOME)
-                continue;
-        }
         switch (b) {
-        case B_PLAY: stj_rq.play = song.playing ? 2 : 1; break;
+        case B_PLAY:
+            su.play_dn = 1;
+            su.play_t = fm1_ms;
+            if (!song.playing) {
+                stj_rq.play = 1;
+                su.play_dn = 2;
+            }
+            break;
         case B_FX: su_act(STJ_FILL_B); break;
         case B_SCL: su_act(STJ_BREAK_B); break;
-        case B_ENV: su_act(STJ_END_B); break;
-        case B_LFO: su_act(STJ_LOUD_B); break;
-        case B_HOME:
-            su.open = SUM_NONE;
-            stj_rq.home = 1;
-            su_say("Back to a good sound");
-            break;
-        case B_GLO:
-            su.open = SUM_ABOUT;
-            break;
+        case B_ENV: su_act(STJ_TAPE_B); break;
+        case B_ARP: su_act(STJ_STUT_B); break;
+        case B_LFO: su_lift(); break;
         default: su_say("This button is resting"); break;
         }
     }
+    if (su.play_dn == 1u && fm1_ms - su.play_t >= SU_HOLD) {   /* held: the big finish */
+        su.play_dn = 2;
+        if (song.playing) {
+            su_act(STJ_END_B);
+            su_say("The big finish!");
+        }
+    }
+    if (rel & 1u << panel.btn[B_PLAY]) {
+        if (su.play_dn == 1u && song.playing)
+            stj_rq.play = 2;
+        su.play_dn = 0;
+    }
+    if (su.home_dn == 1u && fm1_ms - su.home_t >= SU_HOLD) {
+        if (SU_LISTS(su.open))
+            su_choose();
+        su.home_dn = 2;
+        su.open = SUM_SOUND;
+    }
+    if (rel & 1u << panel.btn[B_HOME]) {
+        if (su.home_dn == 1u) {                          /* a press: the question */
+            su.open = SUM_CLEAR;
+            su.t0 = fm1_ms;
+        } else if (su.open == SUM_SOUND)
+            su.open = SUM_NONE;                          /* (letting go of a held HOME never clears) */
+        su.home_dn = 0;
+    }
     if (!(fm1_in.buttons & oct))
         su.oct_used = 0;
-    if (su.open < SUM_ABOUT && fm1_ms - su.t >= (su.moved ? SU_CHOOSE : SU_LOOK))
+    if (su.open == SUM_CLEAR && fm1_ms - su.t0 >= SU_CLEAR)
+        su.open = SUM_NONE;
+    if (SU_MENUS(su.open) && fm1_ms - su.t >= (su.moved ? SU_CHOOSE : SU_LOOK))
         su_choose();
+    if (stj.guest)
+        su.touch = fm1_ms;                               /* (a keyboard on MIDI IN) */
+    if (su.open >= SUM_STAR && fm1_ms - su.touch >= SU_IDLE)
+        su.open = (fm1_ms - su.touch - SU_IDLE) / SU_IDLE_TURN & 1u ? SUM_ABOUT : SUM_STAR;
 }
 
 /* ------------------------------------------------------------------ LEDs --- */
@@ -466,7 +647,7 @@ static void stj_input(void)
  * stopped */
 static void stj_leds(void)
 {
-    static const uint8_t USED[9] = {B_FX, B_SCL, B_ENV, B_LFO, B_HOME, B_GLO, B_PLAY, B_OCTDN, B_OCTUP};
+    static const uint8_t USED[9] = {B_FX, B_SCL, B_ENV, B_LFO, B_ARP, B_HOME, B_PLAY, B_OCTDN, B_OCTUP};
     uint8_t on[FM1_NCOL] = {0}, dim[FM1_NCOL] = {0}, br[FM1_NCOL] = {0};
     uint32_t k, a = stj_rq.act;
     static uint8_t ready;
@@ -481,8 +662,10 @@ static void stj_leds(void)
         led_put(dim, panel.btn[USED[k]], 1);
     led_put(on, panel.btn[B_FX], (a & STJ_FILL_B) || (stj.fill && !stj.end));
     led_put(on, panel.btn[B_SCL], (a & STJ_BREAK_B) || stj.brk);
-    led_put(on, panel.btn[B_ENV], (a & STJ_END_B) || stj.end);
-    led_put(on, panel.btn[B_LFO], (a & STJ_LOUD_B) || stj.loud);
+    led_put(on, panel.btn[B_ENV], (a & STJ_TAPE_B) || stj.tape);
+    led_put(on, panel.btn[B_LFO], stj_rq.lift || stj.up);
+    led_put(on, panel.btn[B_ARP], (a & STJ_STUT_B) || stj.stut);
+    led_put(on, panel.btn[B_HOME], su.home_dn || su.open == SUM_CLEAR);
     led_put(on, panel.btn[B_OCTDN], song.octave < 0);
     led_put(on, panel.btn[B_OCTUP], song.octave > 0);
     for (k = 0; k < 27u; k++) {

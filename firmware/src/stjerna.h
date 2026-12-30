@@ -5,5 +5,5 @@
 #ifndef STJERNA_H
 #define STJERNA_H
 #define STJERNA_NAME "Stjerna FM"
-#define STJERNA_VERSION "0.1"
+#define STJERNA_VERSION "0.2"
 #endif
