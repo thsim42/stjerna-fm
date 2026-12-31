@@ -10,8 +10,10 @@
  *     key=N,N,..      press these keys (0..26) one after the other; part=K: whose they are; free=1 without training wheels
  *     arp=KW speed=KV  part K's stairs go way W (0 up, down, wave, skip, 4 random); V 0 x1, 1 x2, 2 x4
  *     room=V space=KV the band's room 0..10; part K's
+ *     auto=1          autoplay; edit=L step=N,N,..   the beat's lane L (1 kick, 2 snare, 3 hi-hat), its steps 0..15 pressed
  *     bpm=N  bars=N   play on for N bars; beats=N; secs=N
- *   stj_render --check [0..3 | 4]   (parts of it, to run side by side: 0..3 the patterns in a quarter of the moods, 4 the rest)
+ *   stj_render --check [0..6]   (parts of it, to run side by side: 0..3 the patterns in a quarter of the moods, 4 the actions,
+ *                          5 the random start, EDIT and autoplay, 6 the keys)
  *                          every pattern in every mood: notes in the harmony, levels, voices, the actions
  * (build: see tests/stj_test.sh) */
 #define STJERNA 1
@@ -96,7 +98,11 @@ static int word(const char *w)
     else if (!strncmp(w, "free=", 5)) stj_rq.free = (uint8_t)v;
     else if (!strncmp(w, "arp=", 4)) stj_rq.arp[(w[4] - '0') & 3] = (uint8_t)atoi(w + 5);
     else if (!strncmp(w, "speed=", 6)) stj_rq.speed[(w[6] - '0') & 3] = (uint8_t)atoi(w + 7);
-    else if (!strncmp(w, "room=", 5)) stj_space_set.band = (uint8_t)v;
+    else if (!strncmp(w, "auto=", 5)) stj_rq.autop = (uint8_t)v;
+    else if (!strncmp(w, "edit=", 5)) stj_rq.edit = (uint8_t)v;
+    else if (!strncmp(w, "step=", 5)) {
+        for (e = w + 4; e && *e; e = strchr(e + 1, ',')) stj_beat_key(stj_rq.edit - 1u, (uint32_t)atoi(e + 1) & 15u);
+    } else if (!strncmp(w, "room=", 5)) stj_space_set.band = (uint8_t)v;
     else if (!strncmp(w, "space=", 6)) stj_space_set.part[(w[6] - '0') & 3] = (uint8_t)atoi(w + 7);
     else if (!strncmp(w, "key=", 4)) {
         for (e = w + 3; e && *e; e = strchr(e + 1, ',')) { fm1_in.notes = 1u << (atoi(e + 1) % 27); run(6); fm1_in.notes = 0; run(6); }
@@ -130,11 +136,12 @@ static int in_harmony(int32_t q, uint32_t k)
 }
 static void tap(uint32_t k) { fm1_in.notes = 1u << k; run(6); fm1_in.notes = 0; run(6); }
 /* four bars of part k: the keys its notes sit on, and how many notes */
+static uint32_t half;                              /* 4: the lead's answer */
 static uint32_t four(uint32_t k, uint32_t *n, int *wrong)
 {
     uint32_t m = 0, s, j;
     *n = 0;
-    do steps(1); while (stj.step);
+    do steps(1); while (stj.step || (stj.bar & 7u) != half);
     for (s = 0; s < 64; s++) {
         for (j = 0; j < (stj_power(k) ? stj.n[k] != 0 : stj.n[k]); j++) {   /* (a power chord is one key) */
             uint32_t c = stj_at(k, stj.bar, stj.step);
@@ -162,6 +169,7 @@ static void keys(void)                             /* the light-up keys, the tra
         for (j = 0; j < 27; j++) if (own >> j & 1u) { tap(j); }
         ok(stj_kb[k].lit == own, "keys do not come back: knob %u choice %u mood %u", k, i, m);
         if ((m + i) % 6u) continue;                /* (the listening part: a sixth of them) */
+        half = k == 3u && ((m + i) / 6u & 1u) ? 4 : 0;
         stj_rq.play = 1; run(1);
         was = four(k, &n0, 0);
         ok(was && !(was & ~own), "a note sounds that is not lit: knob %u choice %u mood %u", k, i, m);
@@ -243,8 +251,9 @@ static int check(int part)                        /* -1 all */
     uint32_t m, k, i, j, s;
     double lo = 0, hi = -99;
     for (k = 0; k < 4; k++) for (i = 0; i < STJ_COUNT[k]; i++) {      /* the data's shape */
-        for (j = 0; i < STJ_REAL[k] && j < (k ? 1u : 4u); j++) {
-            const char *p = !k ? STJ_BEAT[i].lane[j] : (k == 1 ? STJ_BASS : k == 2 ? STJ_CHORD : STJ_LEAD)[i].pat;
+        for (j = 0; i < STJ_REAL[k] && j < (!k ? 4u : k == 3u ? 2u : 1u); j++) {
+            const char *p = !k ? STJ_BEAT[i].lane[j] : j ? STJ_LEAD[i].pat2 : (k == 1 ? STJ_BASS : k == 2 ? STJ_CHORD : STJ_LEAD)[i].pat;
+            ok(k != 3 || (p && *p != '-'), "lead %u: its answer %u%.0u", i, j, 0);
             uint32_t n = stj_len(p);
             ok(n == 16 || n == 32 || n == 64, "pattern %u/%u: %u steps", k, i, n);
             ok(k || n == stj_len(STJ_BEAT[i].lane[0]), "beat lanes %u/%u uneven %u", k, i, n);
@@ -259,12 +268,12 @@ static int check(int part)                        /* -1 all */
                 boot(); stj_rq.mood = (uint8_t)m; run(1);
                 for (j = 0; j < 4; j++) stj_rq.pick[j] = j == k ? (uint8_t)i : 0;
                 run(8); reset_meters(); stj_rq.play = 1; run(1);
-                for (s = 0; s < 64; s++) {
+                for (s = 0; s < (k == 3u ? 128u : 64u); s++) {
                     for (j = 0; j < stj.n[k]; j++) {
                         uint32_t n = stj.note[k][j];
                         if (stj.left[k] && i < STJ_REAL[k] && !in_harmony((int32_t)n * 2 + (stj_quarter(&trk[k], n) != 0), k)) {
                             /* (a note held over the bar line belongs to the chord it began on) */
-                            uint32_t c = (uint8_t)stj_part(k)->pat[(stj.bar * 16u + stj.step) % stj_len(stj_part(k)->pat)];
+                            uint32_t c = stj_at(k, stj.bar, stj.step);
                             ok(c == '-' || c == '6' || c == '7', "wrong note: knob %u choice %u mood %u", k, i, m);
                         }
                         notes++;
@@ -278,6 +287,8 @@ static int check(int part)                        /* -1 all */
             }
     if (part != 4) printf("parts alone: %.1f .. %.1f dB\n", lo, hi);
     if (part >= 0 && part < 4) return bad != 0;
+    if (part == 5) goto five;
+    if (part == 6) { keys(); return bad != 0; }
     if (getenv("LEVELS")) for (i = 1; i < STJ_COUNT[0]; i++) {
         boot(); for (j = 0; j < 4; j++) stj_rq.pick[j] = j ? 0 : (uint8_t)i;
         run(8); reset_meters(); stj_rq.play = 1; steps(64);
@@ -302,6 +313,8 @@ static int check(int part)                        /* -1 all */
             if (r % 53u == 0) { stj_rq.arp[(r >> 9) & 3u] = (uint8_t)((r >> 12) % ARP_N); stj_rq.speed[(r >> 9) & 3u] = (uint8_t)((r >> 20) % 3u); }
             if (r % 59u == 0) { uint32_t p2 = 2u + (r >> 9 & 1u); stj_rq.pick[p2] = STJ_REAL[p2]; }
             if (r % 7u == 0) fm1_in.notes = r % 3u ? 0 : (r >> 4) & 0x7FFFFFFu & ((uint32_t)rand() & (uint32_t)rand());
+            if (r % 61u == 0) stj_rq.edit = (uint8_t)((r >> 12) & 3u);
+            if (r % 211u == 0) stj_rq.autop ^= 1u;
             if (r % 301u == 0) stj_rq.home = 1;
             steps(1);
             if (vmax > NVOICE && getenv("LEVELS")) { printf("%u voices: step %u, wind %u tape %u end %u guest %u heard %u\n", vmax, s, stj.wind, stj.tape, stj.end, stj.guest, stj.heard); }
@@ -310,6 +323,7 @@ static int check(int part)                        /* -1 all */
         ok(worst <= NVOICE, "%u voices (%u %u)", worst, 0, 0);
         printf("anything goes: %u voices at most, peak %.1f dB, %.0f ns a sample here\n", worst, 20 * log10(pk / 32768.0), (double)ns / frames);
         fm1_in.notes = 0;
+        stj_rq.edit = stj_rq.autop = 0;
         stj_rq.act = 0; stj_rq.home = 1; run(1); stj_rq.play = 2; run(FS * 16 / CTL);   /* (a crash rings for ~10 s) */
         ok(!busy_now(), "%u voices hang after STOP%.0u%.0u", busy_now(), 0, 0);
         reset_meters(); run(FS / CTL);
@@ -353,6 +367,8 @@ static int check(int part)                        /* -1 all */
         ok(vmax <= NVOICE, "tape, mood %u: %u voices%.0u", m, vmax, 0);
         ok(loud > FS / 5u / CTL, "tape, mood %u: no spin-up (%u)%.0u", m, loud, 0);
     }
+    if (part == 4) goto rest;
+five:;
     uint32_t fresh[4] = {0};
     for (m = 0; m < 6000u; m++) {                      /* the random start: every part one that suits, or a new sound */
         stj_surprise(m * 2654435761u);
@@ -361,7 +377,7 @@ static int check(int part)                        /* -1 all */
             uint32_t c = stj.cur[k];
             int nw = c - STJ_NEW[k][0] < STJ_NEW[k][1];
             fresh[k] += nw;
-            ok(c && (nw || c == d->pick[k] || c == d->suits[k][0] || c == d->suits[k][1] || c == d->suits[k][2]), "start %u knob %u choice %u", m, k, c);
+            ok(c && (nw || (!k && (c == STJ_MORE[stj.mood][0] || c == STJ_MORE[stj.mood][1] || c == STJ_MORE[stj.mood][2])) || c == d->pick[k] || c == d->suits[k][0] || c == d->suits[k][1] || c == d->suits[k][2]), "start %u knob %u choice %u", m, k, c);
         }
     }
     ok(!fresh[0] && fresh[1] > 1200 && fresh[1] < 1800 && fresh[2] > 1200 && fresh[2] < 1800, "new sounds in the start: %u %u %u", fresh[0], fresh[1], fresh[2]);
@@ -370,11 +386,51 @@ static int check(int part)                        /* -1 all */
         const stj_mood_t *d = &STJ_MOOD[m];
         ok(d->suits[k][i] && d->suits[k][i] < STJ_COUNT[k] && d->suits[k][i] != d->pick[k], "suits: mood %u knob %u: %u", m, k, d->suits[k][i]);
     }
-    stj_mood(0);
-    do steps(1); while (stj.step);
+    for (m = 0; m < STJ_NMOOD; m++) for (i = 0; i < STJ_SUIT; i++) {   /* seven different beats for each */
+        ok(stj_suit(m, i) && stj_suit(m, i) < STJ_REAL[0], "beats: mood %u %u: %u", m, i, stj_suit(m, i));
+        for (j = 0; j < i; j++) ok(stj_suit(m, i) != stj_suit(m, j), "beats: mood %u %u twice (%u)", m, stj_suit(m, i), i);
+    }
+    /* EDIT: twice the same key is no change; what is lit is what is hit */
+    for (i = 0; i < STJ_REAL[0]; i++) for (m = 0; m < 2; m++) {
+        uint32_t l, was[3];
+        boot(); song.g[G_BPM] = m ? 172 : 120; stj_pick(0, i);
+        for (l = 0; l < 3; l++) for (was[l] = stj_beat_lit(l), s = 0; s < 16; s++) {
+            stj_beat_key(l, s); ok((stj_beat_lit(l) ^ was[l]) == 1u << s, "edit: beat %u lane %u step %u", i, l, s);
+            k = stj_beat_at(l, s) != '.' || stj_beat_at(l, s + 16u) != '.';
+            ok(k == (stj_beat_lit(l) >> s & 1u), "edit: beat %u lane %u step %u is not as lit", i, l, s);
+            stj_beat_key(l, s); ok(stj_beat_lit(l) == was[l] && !stj_beat_mine() , "edit: beat %u lane %u step %u does not go back", i, l, s);
+        }
+        stj_beat_key(0, 3); stj_pick(0, i); ok(!stj_beat_mine(), "a new beat keeps the changes %u%.0u%.0u", i, 0, 0);
+    }
+    {   /* autoplay: one part on every eighth bar, in the mood, for 50 changes */
+        uint32_t was[4], n = 0, since = 0, news = 0, last = 9;
+        boot(); stj_rq.mood = 6; stj_rq.play = 1; run(1); stj_rq.autop = 1;
+        for (k = 0; k < 4; k++) was[k] = stj.cur[k];
+        for (i = 0; i < 410; i++) {
+            uint32_t ch = 0, which = 0;
+            do steps(1); while (stj.step);
+            since++;
+            for (k = 0; k < 4; k++) if (stj.cur[k] != was[k]) { ch++; which = k; was[k] = stj.cur[k]; }
+            if (!ch) { ok(since < 9, "autoplay: nothing for %u bars%.0u%.0u", since, 0, 0); continue; }
+            ok(ch == 1 && !(stj.bar & 3u) && (!n || since == 8) && which == stj.autok && which != last, "autoplay: %u changes in bar %u after %u", ch, stj.bar, since);
+            ok(stj.mood == 6 && stj.cur[which] && stj.cur[which] < STJ_REAL[which], "autoplay: knob %u choice %u%.0u", which, stj.cur[which], 0);
+            news += which && stj.cur[which] - STJ_NEW[which][0] < STJ_NEW[which][1]; last = which; n++; since = 0;
+        }
+        ok(n > 45 && news > 2, "autoplay: %u changes, %u new sounds%.0u", n, news, 0);
+        stj_rq.autop = 0; steps(16 * 20); for (k = 0; k < 4; k++) ok(stj.cur[k] == was[k], "autoplay goes on %u%.0u%.0u", k, 0, 0);
+    }
+    {   /* a new instrument starts with its own sound; the others, its volume and its room stay */
+        boot(); for (k = 0; k < 4; k++) { stj_mix_set[k].tone = 9; stj_mix_set[k].vol = 7; stj_space_set.part[k] = 8; }
+        stj_rq.pick[2] = 5; run(1);
+        for (k = 0; k < 4; k++) ok(stj_mix_set[k].tone == (k == 2 ? 0 : 9) && stj_mix_set[k].vol == 7 && stj_space_set.part[k] == 8, "new instrument: knob %u tone %u%.0u", k, (uint32_t)stj_mix_set[k].tone, 0);
+        stj_rq.pick[3] = STJ_REAL[3]; run(1); ok(stj_mix_set[3].tone == 9, "the stairs change the sound %u%u%u", 0, 0, 0);
+    }
+    if (part == 5) return bad != 0;
+rest:
+    boot(); stj_rq.play = 1; steps(16);
     stj_rq.act = STJ_END_B; steps(4); ok(stj.end == 1 && stj.fill, "end %u%u%u", 0, 0, 0);
     steps(40); ok(!song.playing, "end does not stop %u%u%u", 0, 0, 0);
-    keys();
+    if (part < 0) keys();
     /* MIDI IN: the pattern rests, comes back */
     boot(); stj_rq.play = 1; steps(20); midi_in_q[mi_w % MQ] = 0x9u | 0x90u << 8 | 60u << 16 | 100u << 24; mi_w++; run(4);
     ok(stj.guest && trk[3].v[0].gate, "guest %u%u%u", 0, 0, 0);

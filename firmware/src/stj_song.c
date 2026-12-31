@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Stjerna FM: the player. It takes the place of Felucca's sequencer, arpeggiator and keyboard (seq.c events_block calls
  * stj_block instead) and runs in the audio ISR once per 32-sample block. Part 1 beat, 2 bass, 3 chords, 4 lead + keys.
+ * The lead plays its pattern for four bars, then the answer to it for four (pat, pat2), over the same chords.
  *
  * The UI (main loop) only writes the requests in stj_rq, each a single byte; everything else in stj is the ISR's, the
  * UI reads it. A new pattern starts on the next beat, a new mood on the next bar. Stopped: at once.
@@ -28,7 +29,25 @@ static struct {
     volatile uint8_t free;           /* OCT-: the training wheels are off */
     volatile uint8_t arp[4];         /* which way a part's stairs go (ARP_UP ..) */
     volatile uint8_t speed[4];       /* .. and how fast: 0 1/8 (x1), 1 1/16 (x2), 2 1/32 (x4) */
-} stj_rq = {{STJ_NONE, STJ_NONE, STJ_NONE, STJ_NONE}, STJ_NONE, 0, 0, 0, 0, 3, 0, {0}, {0}};
+    volatile uint8_t edit;           /* EDIT: the white keys are the beat's 16 steps: 1 kick, 2 snare, 3 hi-hat; 0 no */
+    volatile uint8_t autop;          /* GLO: the band changes one part every 8 bars */
+    volatile uint8_t open;           /* 1: play the song in stj_in (stopped) */
+    volatile uint8_t hush;           /* 1: not a sound */
+} stj_rq = {{STJ_NONE, STJ_NONE, STJ_NONE, STJ_NONE}, STJ_NONE, 0, 0, 0, 0, 3, 0, {0}, {0}, 0, 0, 0, 0};
+
+/* a song as it is saved (stj_save.c): everything heard. The name comes last */
+#define STJ_ARP_PICK 255u            /* pick: Stairs ARP, whatever its number is by then */
+#define STJ_AS_MADE 0xFFFFFFFFu      /* lit: the pattern's own keys */
+typedef struct {
+    uint8_t used, mood, pick[4], real[4], vol[4];
+    int8_t tone[4];
+    uint8_t band, space[4], arp[4], speed[4], free, bpm;
+    uint16_t on[3], off[3];          /* the beat: hits put in, taken out (stj_bt) */
+    uint32_t lit[4];
+    char name[28];
+} stj_song_t;
+_Static_assert(sizeof(stj_song_t) == 92u, "a saved song's layout");
+static stj_song_t stj_in;            /* the song to open: the UI fills it, then stj_rq.open */
 
 static struct {
     uint8_t cur[4], mood;            /* what plays */
@@ -47,7 +66,9 @@ static struct {
     uint32_t off[4];                 /* .. samples left once it is in its last step, 0 none */
     uint8_t n[4], note[4][3];        /* the parts' sounding notes */
     uint8_t snd[4];                  /* STJ_SND loaded, STJ_NONE none */
-    uint8_t len[4];                  /* steps of the pattern: 16, 32 or 64 */
+    uint8_t len[4], len2;            /* steps of the pattern: 16, 32 or 64; the lead's answer */
+    uint8_t put;                     /* bit k: a song was opened, part k's keys come from stj_in */
+    uint8_t autoin, autok, auton;    /* autoplay: bars to the next change; the part changed last; counts them */
     uint8_t fresh;                   /* bit k: part k's keys are to be worked out (stj_fresh) */
     int32_t bend;                    /* a bent note's slide, 1/256 semitone */
     uint32_t keys;                   /* fm1_in.notes last seen */
@@ -62,8 +83,10 @@ static struct {
 static struct {
     uint32_t lit, own;               /* lit now; the pattern's own */
     int8_t up;                       /* octaves from the part up to the keys */
-    uint8_t weave[64];               /* per step of the four bars: 1 + the added key that sounds there, 0 the pattern's own */
+    uint8_t weave[128];              /* per step of the four bars (the lead's answer has its own): 1 + the added key that sounds there, 0 the pattern's own */
 } stj_kb[4] __attribute__((section(".pool")));
+/* his own beat: per kick, snare, hi-hat the steps of a bar that are put in or taken out, over the beat chosen */
+static struct { uint16_t on[3], off[3]; } stj_bt;
 static uint32_t stj_qt[NTRK][4];     /* a part's notes that sound a quarter tone higher (bit per MIDI note) */
 
 /* voice.c: the pitch of a note that starts (1/16 semitone) */
@@ -247,6 +270,9 @@ static void stj_pick(uint32_t k, uint32_t i)
     if (!k) {
         if (i || !stj.snd[0])
             stj_kit(i);                                  /* (Off keeps the kit: a fill still sounds) */
+        if (i)
+            stj.real[0] = (uint8_t)i;
+        memset(&stj_bt, 0, sizeof stj_bt);               /* a new beat: as it was made */
         return;
     }
     if (i && i < STJ_REAL[k])
@@ -256,6 +282,8 @@ static void stj_pick(uint32_t k, uint32_t i)
     if (i || k == 3u)
         stj_sound(k, k == 3u && !i ? STJ_MOOD[stj.mood].alt_snd : stj_part(k)->snd);
     stj.len[k] = (uint8_t)(stj_arp(k) ? 16u : stj_len(stj_part(k)->pat));
+    if (k == 3u)
+        stj.len2 = (uint8_t)(stj_arp(3) ? 16u : stj_len(stj_part(3)->pat2));
     stj_kb[k].own = stj_kb[k].lit = 0;                   /* a new pattern: its own notes, on the keys in a moment */
     stj.fresh |= (uint8_t)(1u << k);
 }
@@ -279,7 +307,9 @@ static void stj_surprise(uint32_t r)
 {
     uint32_t k, m = r % STJ_NMOOD;
     stj_mood(m);
-    for (k = 0, r /= STJ_NMOOD; k < 4u; k++, r >>= 2)
+    r /= STJ_NMOOD;
+    stj_pick(0, stj_suit(m, r % STJ_SUIT));
+    for (k = 1, r /= STJ_SUIT; k < 4u; k++, r >>= 2)
         if (r & 3u)
             stj_pick(k, STJ_MOOD[m].suits[k][(r & 3u) - 1u]);
     for (k = 1; k < 4u; k++, r >>= 5)
@@ -358,27 +388,69 @@ static void stj_hit(uint32_t note, uint32_t vel)
     trk_note_on(&trk[0], note, vel);
     trk_note_off(&trk[0], note);                         /* (a hit rings on; released, it may give its voice away) */
 }
-static void stj_drums(const char *const *lane, uint32_t at, int ghost)
+static void stj_strike(uint32_t l, uint32_t c)            /* lane l's character c (stj_data.c) */
 {
     static const uint8_t NOTE[3] = {36, 38, 42};
-    uint32_t l;
-    for (l = 0; l < 4u; l++) {
-        uint32_t c = (uint8_t)lane[l][at], n = l < 3u ? NOTE[l] : 0u, v = 96;
-        if (c == '.')
-            continue;
-        if (l == 2u) {
-            if (ghost && (at & 1u))
-                continue;
-            n = c == 'o' ? 46u : 42u;
-            v = c == 'X' ? 92u : 72u;
-        } else if (l == 3u)
-            n = c == 'c' ? 39u : c == 'r' ? 37u : c == 'b' ? 56u : c == 'h' ? 48u : c == 'm' ? 45u : c == 'l' ? 41u : 49u;
-        else
-            v = c == 'X' ? 118u : c == 'g' ? 48u : 98u;
-        stj_hit(n, v);
-        if (!l)
-            stj.kick++;
+    uint32_t n = l < 3u ? NOTE[l] : 0u, v = 96;
+    if (c == '.')
+        return;
+    if (l == 2u) {
+        n = c == 'o' ? 46u : 42u;
+        v = c == 'X' ? 92u : 72u;
+    } else if (l == 3u)
+        n = c == 'c' ? 39u : c == 'r' ? 37u : c == 'b' ? 56u : c == 'h' ? 48u : c == 'm' ? 45u : c == 'l' ? 41u : 49u;
+    else
+        v = c == 'X' ? 118u : c == 'g' ? 48u : 98u;
+    stj_hit(n, v);
+    if (!l)
+        stj.kick++;
+}
+/* a very fast song plays only every other of the beat's own hi-hats */
+static int stj_thin(uint32_t l, uint32_t at) { return l == 2u && (at & 1u) && song.g[G_BPM] > 150; }
+/* what the beat plays on lane l at step at, with his own changes */
+static uint32_t stj_beat_at(uint32_t l, uint32_t at)
+{
+    const char *p = STJ_BEAT[stj.cur[0]].lane[l];
+    uint32_t c = (uint8_t)p[at % stj_len(p)], b = 1u << (at & 15u);
+    if (l < 3u && (stj_bt.on[l] & b))
+        return c == '.' ? 'x' : c;
+    return stj_thin(l, at) || (l < 3u && (stj_bt.off[l] & b)) ? '.' : c;
+}
+static uint32_t stj_beat_lit(uint32_t l)                 /* EDIT: the steps of a bar with a hit (in either bar of a longer beat) */
+{
+    const char *p = STJ_BEAT[stj.cur[0]].lane[l];
+    uint32_t i, m = 0;
+    for (i = 0; p[i]; i++)
+        if (p[i] != '.' && !stj_thin(l, i))
+            m |= 1u << (i & 15u);
+    return (m & ~(uint32_t)stj_bt.off[l]) | stj_bt.on[l];
+}
+static uint32_t stj_beat_mine(void)                      /* how many steps he changed */
+{
+    uint32_t l, n = 0, m;
+    for (l = 0; l < 3u; l++)
+        for (m = (uint32_t)stj_bt.on[l] | (uint32_t)stj_bt.off[l] << 16; m; m &= m - 1u)
+            n++;
+    return n;
+}
+static void stj_beat_key(uint32_t l, uint32_t st)        /* a white key: the hit there goes, or comes */
+{
+    uint16_t b = (uint16_t)(1u << st);
+    if (stj_beat_lit(l) & b) {
+        stj_bt.on[l] &= (uint16_t)~b;
+        if (stj_beat_lit(l) & b)
+            stj_bt.off[l] |= b;
+        return;
     }
+    stj_bt.off[l] &= (uint16_t)~b;
+    if (!(stj_beat_lit(l) & b))
+        stj_bt.on[l] |= b;
+}
+static void stj_beat(uint32_t at)
+{
+    uint32_t l;
+    for (l = 0; l < 4u; l++)
+        stj_strike(l, stj_beat_at(l, at));
 }
 /* what part k's pattern does at a step of a bar: a character (stj_data.c); 'x' for an arpeggio's note */
 static uint32_t stj_at(uint32_t k, uint32_t bar, uint32_t step)
@@ -387,12 +459,15 @@ static uint32_t stj_at(uint32_t k, uint32_t bar, uint32_t step)
     if (stj_arp(k))
         return (step & 1u) && !stj_rq.speed[k] ? '-' : 'x';
     s = stj_part(k)->pat;
-    return (uint8_t)s[(bar * 16u + step) & (stj.len[k] - 1u)];
+    step += bar * 16u;
+    if (k == 3u && (step & 64u))                         /* the lead: four bars, then its answer */
+        return (uint8_t)stj_part(3)->pat2[step & (stj.len2 - 1u)];
+    return (uint8_t)s[step & (stj.len[k] - 1u)];
 }
 #define STJ_NOTE(c) ((c) != '-' && (c) != '.')
 static uint32_t stj_steps(uint32_t k, uint32_t bar, uint32_t step)   /* how many steps the note there lasts */
 {
-    uint32_t n = 1, len = stj.len[k];
+    uint32_t n = 1, len = k == 3u ? 64u : stj.len[k];
     while (n < len && stj_at(k, bar, step + n) == '-')
         n++;
     return n;
@@ -521,14 +596,11 @@ static uint32_t stj_shown(uint32_t k, int32_t q)         /* the lit key pitch q 
     return stj_near(m ? m : stj_kb[k].lit, key);
 }
 static int stj_chordal(uint32_t k, uint32_t c) { return k == 2u && !stj_power(2) && (c == 'x' || c == 'm'); }
-static void stj_weave(uint32_t k)
+static void stj_weave4(uint32_t k, uint32_t from)        /* the four bars from step 0, or the lead's answer from 64 */
 {
     uint32_t add = stj_kb[k].lit & ~stj_kb[k].own, a = stj_count(add), keep = stj_count(stj_kb[k].lit & stj_kb[k].own);
     uint32_t i, n = 0, t, acc = 0, turn = 0;
-    memset(stj_kb[k].weave, 0, sizeof stj_kb[k].weave);
-    if (!a || stj_arp(k))
-        return;
-    for (i = 0; i < 64u; i++) {
+    for (i = from; i < from + 64u; i++) {
         uint32_t c = stj_at(k, i >> 4, i & 15u);
         n += STJ_NOTE(c);
     }
@@ -536,7 +608,7 @@ static void stj_weave(uint32_t k)
     t = t > n / 2u ? n / 2u : t;
     t = t < a ? a : t;
     t = !keep || t > n ? n : t;
-    for (i = 0; i < 64u; i++) {
+    for (i = from; i < from + 64u; i++) {
         uint32_t c = stj_at(k, i >> 4, i & 15u);
         if (!STJ_NOTE(c))
             continue;
@@ -551,10 +623,20 @@ static void stj_weave(uint32_t k)
         }
     }
 }
-/* a new pattern: the keys show its own notes over the four bars. An arpeggio starts with none: the song's chord */
+static void stj_weave(uint32_t k)
+{
+    memset(stj_kb[k].weave, 0, sizeof stj_kb[k].weave);
+    if (!(stj_kb[k].lit & ~stj_kb[k].own) || stj_arp(k))
+        return;
+    stj_weave4(k, 0);
+    if (k == 3u)                                         /* (his notes play in both) */
+        stj_weave4(3, 64);
+}
+/* a new pattern: the keys show its own notes over the four bars, the lead's over all eight. An arpeggio starts with none:
+ * the song's chord */
 static void stj_fresh(uint32_t k)
 {
-    uint32_t i, j, m = 0;
+    uint32_t i, j, m = 0, seen[4] = {0};                 /* (bit per MIDI note) */
     int32_t q[3], lo = 999;
     if (!k)
         return;
@@ -562,30 +644,34 @@ static void stj_fresh(uint32_t k)
     if (stj_arp(k))
         lo = k == 3u ? 57 : stj_part(2)->lo ? stj_part(2)->lo : 45;
     else
-        for (i = 0; stj.cur[k] && i < 64u; i++) {
+        for (i = 0; stj.cur[k] && i < (k == 3u ? 128u : 64u); i++) {
             uint32_t c = stj_at(k, i >> 4, i & 15u), n = STJ_NOTE(c) ? stj_plain(k, i >> 4, i & 15u, c, q) : 0u;
-            for (j = 0; j < n; j++)
-                lo = q[j] >> 1 < lo ? q[j] >> 1 : lo;
+            n = stj_power(k) && n ? 1u : n;              /* (a power chord is one key: its root, the lowest) */
+            for (j = 0; j < n; j++) {
+                int32_t o = q[j] >> 1;
+                seen[(o >> 5) & 3] |= 1u << (o & 31);
+                lo = o < lo ? o : lo;
+            }
         }
     if (lo != 999) {
         while (lo + 12 * stj_kb[k].up < STJ_KEY0)
             stj_kb[k].up++;
         while (lo + 12 * stj_kb[k].up >= STJ_KEY0 + 12)
             stj_kb[k].up--;
-        for (i = 0; !stj_arp(k) && i < 64u; i++) {
-            uint32_t c = stj_at(k, i >> 4, i & 15u), n = STJ_NOTE(c) ? stj_plain(k, i >> 4, i & 15u, c, q) : 0u;
-            n = stj_power(k) && n ? 1u : n;              /* (a power chord is one key: its root) */
-            for (j = 0; j < n; j++)
-                m |= 1u << stj_key_of(k, q[j]);
-        }
+        for (i = 0; i < 128u; i++)
+            if (seen[i >> 5] >> (i & 31u) & 1u)
+                m |= 1u << stj_key_of(k, (int32_t)i * 2);
     }
     stj_kb[k].own = stj_kb[k].lit = m;
+    if ((stj.put >> k & 1u) && stj_in.lit[k] != STJ_AS_MADE)   /* an opened song: his keys */
+        stj_kb[k].lit = stj_in.lit[k] & 0x7FFFFFFu;
+    stj.put &= (uint8_t)~(1u << k);
     stj_weave(k);
 }
 /* .. and what sounds: the pattern's own pitches q[0..n) through the keys */
 static uint32_t stj_touched(uint32_t k, uint32_t bar, uint32_t step, uint32_t c, int32_t *q, uint32_t n)
 {
-    uint32_t lit = stj_kb[k].lit, w = stj_kb[k].weave[(bar & 3u) * 16u + (step & 15u)], i, m = 0;
+    uint32_t lit = stj_kb[k].lit, w = stj_kb[k].weave[(bar & (k == 3u ? 7u : 3u)) * 16u + (step & 15u)], i, m = 0;
     const stj_chord_t *h = stj_chord_at(bar);
     int32_t p;
     if (lit == stj_kb[k].own)
@@ -781,9 +867,7 @@ static void stj_lift(void)
 static void stj_again(uint32_t at, uint32_t gate)
 {
     uint32_t k, s = stj.step;
-    const stj_beat_t *b = &STJ_BEAT[stj.cur[0]];
-    if (stj.cur[0])
-        stj_drums(b->lane, ((uint32_t)stj.bar * 16u + at) % stj_len(b->lane[0]), 0);
+    stj_beat((uint32_t)stj.bar * 16u + at);
     if (at)
         return;
     stj.step = 0;
@@ -812,14 +896,41 @@ static void stj_take(int bar)
     for (k = 0; k < 4u; k++)
         if ((v = stj_rq.pick[k]) != STJ_NONE) {
             stj_rq.pick[k] = STJ_NONE;
+            if (v < STJ_REAL[k] && v != (stj_arp(k) ? stj.real[k] : stj.cur[k]))
+                stj_mix_set[k].tone = 0;                 /* a new instrument starts with its own clean sound */
             stj_pick(k, v);
         }
+}
+
+/* Autoplay (GLO): on bar 1 of the four chords, the first time within five bars, then every eight, one part gets another
+ * choice that suits the mood, or now and then one of the sounds that belong to no mood. Any touch ends it (stj_ui.c) */
+static void stj_auto(void)
+{
+    uint32_t k, i, v = 0, r;
+    if (!stj.autoin)                                     /* it was just switched on */
+        stj.autoin = (uint8_t)(5u - (stj.bar & 3u));
+    if (--stj.autoin)
+        return;
+    stj.autoin = 8;
+    r = rng() >> 4;
+    k = (stj.autok + 1u + r % 3u) & 3u;                  /* never the same part twice */
+    if (k == 3u && stj.guest)
+        k = (stj.autok + 1u) % 3u;
+    for (i = 0; i < 8u && (!v || v == stj.cur[k]); i++) {
+        const stj_mood_t *m = &STJ_MOOD[stj.mood];
+        r = rng() >> 4;
+        v = !k ? stj_suit(stj.mood, r % STJ_SUIT) : !(r & 3u) ? STJ_NEW[k][0] + (r >> 2) % STJ_NEW[k][1]
+          : (r >> 2 & 3u) ? m->suits[k][(r >> 2 & 3u) - 1u] : m->pick[k];
+    }
+    stj_rq.pick[k] = (uint8_t)v;                         /* (stj_take has it in a moment) */
+    stj.autok = (uint8_t)k;
+    stj.auton++;
 }
 
 /* step stj.step of bar stj.bar starts */
 static void stj_step(void)
 {
-    uint32_t k, a, at;
+    uint32_t k, a;
     stj.sub = 0;
     if (!stj.step) {                                     /* a bar line */
         if (stj.end == 2u) {
@@ -835,6 +946,10 @@ static void stj_step(void)
             stj.crash = 1;
     }
     if (!(stj.step & 3u) && !stj.tape) {                 /* a beat (while the tape stops everything waits for the bar) */
+        if (!stj_rq.autop)
+            stj.autoin = 0;
+        else if (!stj.step && !stj.end)
+            stj_auto();
         if (stj.end != 2u)
             stj_take(!stj.step);
         if (!stj.step)
@@ -875,13 +990,13 @@ static void stj_step(void)
         stj_again(stj.step < 8u ? stj.step & 1u : 0u, stj.half ? 3u : 6u);
         return;
     }
-    at = ((uint32_t)stj.bar * 16u + stj.step) % stj_len(STJ_BEAT[stj.cur[0]].lane[0]);
     if (stj.fill)
-        stj_drums(STJ_FILL[stj.nfill], stj.step, 0);
-    else if (stj.cur[0]) {
-        if (stj.crash)
+        for (k = 0; k < 4u; k++)
+            stj_strike(k, (uint8_t)STJ_FILL[stj.nfill][k][stj.step]);
+    else {
+        if (stj.crash && (stj.cur[0] || stj_beat_mine()))
             stj_hit(49, 100);
-        stj_drums(STJ_BEAT[stj.cur[0]].lane, at, song.g[G_BPM] > 150);
+        stj_beat((uint32_t)stj.bar * 16u + stj.step);
     }
     stj.crash = 0;
     for (k = 1; k < 4u; k++)
@@ -927,6 +1042,19 @@ static void stj_keys(void)
         if (!song.playing)
             stj_release(stj.heard);
         stj.heard = 0;
+    }
+    if (stj_rq.edit && !kb_boot_hold) {                  /* EDIT: the white keys are the bar's 16 steps */
+        for (i = to = 0; i < 27u; i++) {
+            if (!(0x5AD5AD5u >> i & 1u))
+                continue;
+            if (dn >> i & 1u) {
+                stj_beat_key(stj_rq.edit - 1u, to);
+                if (!song.playing && (stj_beat_lit(stj_rq.edit - 1u) >> to & 1u))
+                    stj_strike(stj_rq.edit - 1u, 'x');   /* (stopped: heard at once) */
+            }
+            to++;
+        }
+        return;
     }
     if (kb_boot_hold || !k || !stj.cur[k] || !dn)        /* (under the start screen, Beat, a part that is off: nothing) */
         return;
@@ -1008,6 +1136,46 @@ static void stj_init(uint32_t m)                         /* before the audio sta
     song.octave = 0;
     stj_mood(m);
 }
+/* everything back: nothing waits, nothing sounds, every sound set afresh */
+static void stj_wipe(void)
+{
+    uint32_t k;
+    for (k = 0; k < 4u; k++)
+        stj_rq.pick[k] = STJ_NONE;
+    stj_rq.mood = STJ_NONE;
+    stj_rq.act = 0;
+    stj_rq.lift = 0;
+    stj.up = stj.upbars = stj.tape = stj.wind = 0;
+    stj_quiet_all();
+    memset(stj.snd, 0xFF, sizeof stj.snd);               /* (whatever became of it) */
+    stj.snd[0] = 0;
+    stj.guest = 0;
+    stj_rq.free = stj.free = 0;                          /* (the training wheels too) */
+    for (k = 0; k < 4u; k++)
+        stj_rq.arp[k] = stj_rq.speed[k] = 0;
+}
+static void stj_give(void)                               /* the song in stj_in (stj_save.c has checked its values) */
+{
+    const stj_song_t *r = &stj_in;
+    uint32_t k;
+    stj_mood(r->mood);
+    for (k = 0; k < 4u; k++) {
+        if (r->real[k])
+            stj_pick(k, r->real[k]);                     /* (the sound of the stairs, the kit of a beat that is Off) */
+        stj_pick(k, r->pick[k] == STJ_ARP_PICK ? STJ_REAL[k] : r->pick[k]);
+        stj_mix_set[k].vol = r->vol[k];
+        stj_mix_set[k].tone = r->tone[k];
+        stj_space_set.part[k] = r->space[k];
+        stj_rq.arp[k] = r->arp[k];
+        stj_rq.speed[k] = r->speed[k];
+    }
+    stj_space_set.band = r->band;
+    stj_rq.free = stj.free = r->free;
+    song.g[G_BPM] = r->bpm;
+    memcpy(stj_bt.on, r->on, sizeof stj_bt.on);
+    memcpy(stj_bt.off, r->off, sizeof stj_bt.off);
+    stj.put = 14;                                        /* the keys: in the next blocks (stj_fresh) */
+}
 static void stj_block(uint32_t n)
 {
     uint32_t i, k, len;
@@ -1018,24 +1186,18 @@ static void stj_block(uint32_t n)
     }
     if (stj_rq.home) {
         stj_rq.home = 0;
-        for (k = 0; k < 4u; k++)
-            stj_rq.pick[k] = STJ_NONE;
-        stj_rq.mood = STJ_NONE;
-        stj_rq.act = 0;
-        stj_rq.lift = 0;
-        stj.up = stj.upbars = stj.tape = stj.wind = 0;
-        stj_quiet_all();
-        memset(stj.snd, 0xFF, sizeof stj.snd);           /* (every sound set afresh, whatever became of it) */
-        stj.snd[0] = 0;
-        stj.guest = 0;
-        stj_rq.free = stj.free = 0;                      /* (the training wheels too) */
-        for (k = 0; k < 4u; k++)
-            stj_rq.arp[k] = stj_rq.speed[k] = 0;
+        stj_wipe();
         stj_mood(stj.mood);
+    }
+    if (stj_rq.open) {
+        stj_rq.open = 0;
+        stj_stop();
+        stj_wipe();
+        stj_give();
     }
     for (i = 0; i < NTRK; i++)
         engine_block(&trk[i]);
-    if (stj_rq.play) {
+    if (stj_rq.play && !stj.put) {                       /* (an opened song: when its keys are there) */
         if (stj_rq.play == 1u && !song.playing) {
             stj_take(1);
             stj.step = stj.bar = 0;
@@ -1107,7 +1269,7 @@ static struct {
     int32_t tb[2 * CTL];
     uint8_t on, up;                  /* .. ; 1 it spins up, or did in the last block */
 } stj_tp;
-static void stj_out(int32_t *out, uint32_t n)            /* audio.c calls this instead of mix_block; n is CTL */
+static void stj_tape(int32_t *out, uint32_t n)           /* mix_block, or the tape; n is CTL */
 {
     uint32_t i, k;
     int32_t u, sp, g, dg;
@@ -1197,4 +1359,17 @@ static void stj_out(int32_t *out, uint32_t n)            /* audio.c calls this i
         }
     }
     stj_tp.t += n;
+}
+static void stj_out(int32_t *out, uint32_t n)            /* audio.c calls this instead of mix_block */
+{
+    static int32_t g = 32767;                            /* stj_rq.hush: silent within 6 ms, the echoes too */
+    uint32_t i;
+    stj_tape(out, n);
+    if (g == 32767 && !stj_rq.hush)
+        return;
+    for (i = 0; i < n; i++) {
+        g = stj_rq.hush ? (g > 128 ? g - 128 : 0) : (g < 32639 ? g + 128 : 32767);
+        out[2u * i] = (clamp(out[2u * i], -32768, 32767) * g) >> 15;
+        out[2u * i + 1u] = (clamp(out[2u * i + 1u], -32768, 32767) * g) >> 15;
+    }
 }
