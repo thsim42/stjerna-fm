@@ -173,6 +173,42 @@ def stars(g):                                             # out in space
                  y + (r if i % 2 == 0 else r * .3) * math.sin(math.radians(i * 45 - 90))) for i in range(8)])
 
 
+# EDIT: the beat's three instruments
+def kick(g):                                              # the big drum, from the front
+    g.line([(6, 26), (3, 30.5)], 2.2); g.line([(26, 26), (29, 30.5)], 2.2)
+    g.ell(2.5, 2, 29.5, 29); g.ell(5.5, 5, 26.5, 26, 0); g.ell(11, 10.5, 21, 20.5)
+
+
+def snare(g):                                             # a flat drum on its stand
+    g.line([(16, 18), (8, 30)], 2.2); g.line([(16, 18), (24, 30)], 2.2)
+    g.ell(2, 13, 30, 23); g.rr(2, 9, 30, 18, 0); g.ell(2, 4, 30, 14, 0); g.ell(3, 5, 29, 13)
+    for x in (8, 16, 24):
+        g.line([(x, 15.5), (x, 19)], 1.4, 0)
+
+
+def hihat(g):                                             # two cymbals on a stand
+    g.line([(16, 1.5), (16, 30)], 2); g.line([(16, 24), (9, 30.5)], 2); g.line([(16, 24), (23, 30.5)], 2)
+    g.poly([(1, 11), (12, 7), (20, 7), (31, 11)]); g.poly([(1, 14), (31, 14), (20, 18), (12, 18)])
+
+
+def disk(g):                                              # SAVE
+    g.rr(3, 3, 29, 29, 3); g.poly([(24, 2), (30, 2), (30, 8)], 0)
+    g.rr(9, 2, 21, 11, 1, 0); g.rr(15.5, 3.5, 18.5, 9.5, 0); g.rr(7.5, 16, 24.5, 29.5, 1, 0)
+    for y in (18.6, 23):
+        g.rr(10, y, 22, y + 2, 0)
+
+
+def robot(g):                                             # GLO: it plays by itself
+    g.line([(16, 2.5), (16, 8)], 2); g.ell(13.6, .6, 18.4, 5.4)
+    g.rr(4, 8, 28, 28, 5); g.rr(.8, 14, 3, 22, 1); g.rr(29, 14, 31.2, 22, 1)
+    g.ell(8.5, 12.5, 14, 18, 0); g.ell(18, 12.5, 23.5, 18, 0); g.rr(10, 21.5, 22, 24, 1, 0)
+
+
+def question(g):                                          # HELP
+    g.ell(1.5, 1.5, 30.5, 30.5)
+    g.arc(16, 12, 5, -170, 60, 3.4, 0); g.line([(18.4, 16.2), (16, 18.6), (16, 20)], 3.4, 0); g.ell(13.9, 22.6, 18.1, 26.8, 0)
+
+
 # the moods
 def bolt(g):                                              # Big Rock
     g.poly([(19, 1), (5, 18), (14.5, 18), (11, 31), (27, 12.5), (17.5, 12.5)])
@@ -245,7 +281,8 @@ def planet(g):                                            # Space
 
 ICONS = (("BEAT", drum), ("BASS", speaker), ("CHORD", guitar), ("LEAD", note), ("STAR", star), ("TEMPO", metronome),
          ("AGAIN", again), ("UP", stairs_up), ("DOWN", stairs_down), ("WAVE", stairs_wave), ("SKIP", stairs_skip),
-         ("DICE", dice), ("ROOM", house), ("STARS", stars), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
+         ("DICE", dice), ("ROOM", house), ("STARS", stars), ("KICK", kick), ("SNARE", snare), ("HIHAT", hihat),
+         ("DISK", disk), ("ROBOT", robot), ("HELP", question), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
          ("BLUES", shades), ("NIGHT", moon), ("PARTY", balloon), ("GARAGE", garage), ("SURF", wave), ("FUNK", disco),
          ("SPACE", planet))                               # (UP ..: ARP_UP ..; from MOOD on: the moods in STJ_MOOD's order)
 

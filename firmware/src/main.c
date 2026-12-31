@@ -99,7 +99,7 @@ static void boot_leds(void)
 }
 
 #ifdef STJERNA
-/* Stjerna FM: something different at every power-on. The FM-1 has no clock and no random source, and nothing is saved:
+/* Stjerna FM: something different at every power-on. The FM-1 has no clock and no random source:
  * what the RAM holds when the power comes (.noinit: nobody clears it), the last bits of the battery's and the MASTER
  * knob's voltage, and a count that lives through a reset are stirred together */
 static uint32_t stj_dice_st __attribute__((section(".noinit")));
@@ -172,6 +172,7 @@ static void fm1_main(void)
 #ifdef STJERNA
     stj_init(0);
     stj_surprise(stj_dice());                 /* a random mood with random parts, stopped */
+    sv_boot();                                /* the saved songs */
 #endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
@@ -304,7 +305,7 @@ static void fm1_main(void)
         felucca_dbg.page = ui.page;
         felucca_dbg.home = ui.home;
         felucca_dbg.stage = 1;
-#ifdef STJERNA                                          /* (nothing is saved: other firmwares' projects stay as they are) */
+#ifdef STJERNA                                          /* (only stj_save.c saves: other firmwares' projects stay as they are) */
         stj_input();
         felucca_dbg.stage = 2;
         stj_leds();
