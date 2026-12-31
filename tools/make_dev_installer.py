@@ -82,6 +82,22 @@ $("retry").addEventListener("click", () => {
   if (!writing || !current) return;
   retry = true; current.stop(); document.body.classList.remove("quiet"); sayK("again");
 });
+/* no FM-1 by its name: the person clicks the one it is. The list follows what is plugged in */
+const pick = (names, wrong) => new Promise((give) => {
+  let seen = "";
+  const end = (name) => { clearInterval(tick); document.body.classList.remove("pick"); sayK(name ? "ask" : "notfound"); give(name); };
+  const draw = () => {
+    const list = names(), now = list.join("\\n");
+    if (now === seen) return;
+    seen = now;
+    $("devices").replaceChildren(...list.map((name) => {
+      const b = document.createElement("button"); b.textContent = name; b.addEventListener("click", () => end(name)); return b;
+    }));
+  };
+  const tick = setInterval(draw, 700);
+  $("none").onclick = () => end(null);
+  sayK(wrong ? "wrong" : "pick"); draw(); document.body.classList.add("pick");
+});
 $("copy").addEventListener("click", async () => {
   const text = `${meta.version}\\n${navigator.userAgent}\\n${new Date().toISOString()}\\n${$("log").textContent}`;
   try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; }
@@ -100,7 +116,10 @@ CHANGES = [                                         # (in the script of web/inde
     ('start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",',
      'start: "Here we go. Don\'t unplug!", verify: "Saying hello to the FM-1. Don\'t unplug!", '
      'loader: "Getting ready. Don\'t unplug!", write: "Checking the new version. Don\'t unplug!", '
-     'write2: "Installing. Don\'t unplug!", again: "Trying again...", ask: "If the browser asks about MIDI, say yes.", '
+     'write2: "Installing. Don\'t unplug!", '
+     'pick: "Which one is your FM-1? The computer sees these. Click it.", '
+     'wrong: "That one doesn\'t answer like an FM-1. Click another one, or unplug the FM-1 and plug it in again.", '
+     'again: "Trying again...", ask: "If the browser asks about MIDI, say yes.", '
      'quiet: "Nothing from the FM-1 for 20 seconds. Wait a little, or press Try again. If that does not help: unplug it, plug it in, and press Try again.", '
      'busy: "The FM-1 is there, but something else is using it. Close other music programs and other tabs with this page, unplug the FM-1, plug it in again, and press Install again.",'),
     ('reboot: "Restarting",', 'reboot: "Almost there: the FM-1 is restarting. Don\'t unplug yet!",'),
@@ -108,7 +127,7 @@ CHANGES = [                                         # (in the script of web/inde
     ('denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",',
      'denied: "The browser was not allowed to talk to the FM-1. Click the icon at the left of the address bar, allow MIDI, then press Install again.",'),
     ('notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",',
-     'notfound: "No FM-1 found. Is it switched on? Use a USB cable that carries data, plug it straight into the computer, close other music programs, and press Install again.",'),
+     'notfound: "No FM-1 found. Is it switched on? Use a USB cable that carries data, plug it straight into the computer, close other music programs, and press Install again. Still nothing? Try another USB socket. Then restart the computer and try again.",'),
     ('noreturn: "The FM-1 did not come back. Power-cycle it.",',
      'noreturn: "The FM-1 has not reported back after restarting, so it is not confirmed yet. If its screen shows Stjerna FM, it worked. If the screen stays dark after a minute, switch it off and on, then press Install again.",'),
     ('badpkg: "The file to install is damaged. Reload the page.",',
@@ -119,6 +138,8 @@ CHANGES = [                                         # (in the script of web/inde
     ("This Felucca does not support complete backups. Install the current Felucca first.",
      "The firmware on this FM-1 does not support complete backups. Install Stjerna FM first."),
     ("say(`Felucca ${meta.version}`);", '$("ver").textContent = meta.version; $("vbig").textContent = (/v([0-9][0-9.]*)/.exec(meta.version) || ["", ""])[1]; document.body.classList.add("ready");'),
+    # an FM-1 under another name: ask which one it is, once, before anything is sent
+    ("    const ota = await up.find((id) => /^ota-/i.test(id.model));\n", "    await up.meet(pick);\n    const ota = await up.find((id) => /^ota-/i.test(id.model));\n"),
     # Install pressed: the page counts; it stopped before 100 %: the button comes back
     ("""  if (writing) return;
   lockInstaller(true);

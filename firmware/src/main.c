@@ -171,8 +171,7 @@ static void fm1_main(void)
     felucca_init();
 #ifdef STJERNA
     stj_init(0);
-    stj_surprise(stj_dice());                 /* a random mood with random parts, stopped */
-    sv_boot();                                /* the saved songs */
+    stj_begin(stj_dice());                    /* the saved songs and the marks, then a song by chance, stopped */
 #endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
@@ -372,6 +371,9 @@ void fm1_cstart(void)
     for (s = _rt_load, d = _rt_start; d < _rt_end; s++, d++)
         *d = *s;                                /* flash driver code that must run from RAM, then the second core's
                                                  * waiting loop (.c1_text, app.ld) */
+#ifdef STJERNA
+    fm1_clock_stock();                          /* the full 360 MHz, whichever bootloader started us (interrupts are off) */
+#endif
     fm1_mailbox_clear();
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
     fm1_boot.p3_rst = (uint8_t)p3;

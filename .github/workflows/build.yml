@@ -96,6 +96,9 @@ jobs:
           mkdir -p site
           cp "out/install-stjerna-fm-${{ steps.name.outputs.full }}.html" site/index.html
           cp "out/stjerna-fm-${{ steps.name.outputs.full }}.fwsc" site/stjerna-fm-latest.fwsc
+          ver=$(sed -n 's/^#define STJERNA_VERSION "\(.*\)".*/\1/p' firmware/src/stjerna.h)      # (the same two, to keep: the exact version in the name)
+          cp site/index.html "site/install-stjerna-fm-$ver.html"
+          cp site/stjerna-fm-latest.fwsc "site/stjerna-fm-$ver.fwsc"
           cp out/SHA256SUMS out/LICENSE out/LICENSING.md site/
           cp -r out/LICENSES site/
 

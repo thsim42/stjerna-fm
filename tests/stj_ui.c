@@ -116,6 +116,7 @@ static int led(uint32_t id, uint32_t n)
 }
 #define LED(b) panel.btn[b]
 static uint32_t lit_keys(void) { uint32_t k, m = 0; for (k = 0; k < 27u; k++) m |= (uint32_t)(fm1_led_mid[(14u + k) >> 3] >> ((14u + k) & 7u) & 1u) << k; return m; }
+static int in_nor(void) { return !memcmp(nor + 0xE8100, &sv_bank, sizeof sv_bank) || !memcmp(nor + 0xE9100, &sv_bank, sizeof sv_bank); }
 static void key(uint32_t k) { fm1_in.notes = 1u << k; ms(80); fm1_in.notes = 0; ms(30); }
 
 int main(int argc, char **argv)
@@ -131,16 +132,69 @@ int main(int argc, char **argv)
     stj_look();
     stj_splash();
     shot("0-start");
+    su.touch = fm1_ms;
     ms(50);
     shot("1-stopped");
+    check("the screen is the list of songs", su.shown == 99 && su.song == 0 && su.now == 0);
     check("stopped after power-on, Big Rock", !song.playing && stj.mood == 0);
-    check("stopped: HOME and PLAY lit, the effect buttons and SEQ dark", led(LED(B_HOME), 1200) == 1 && led(LED(B_PLAY), 1200) == 1 &&
-          !led(LED(B_FX), 600) && !led(LED(B_SCL), 600) && !led(LED(B_ENV), 600) && !led(LED(B_LFO), 600) && !led(LED(B_ARP), 600) && !led(LED(B_SEQ), 100));
-    check(".. SAVE, EDIT, GLO and REC glow: they always do something", led(LED(B_GLO), 100) == 2 && led(LED(B_SAVE), 100) == 2 && led(LED(B_EDIT), 100) == 2 && led(LED(B_REC), 100) == 2);
-    check(".. OCT+ lit, OCT- dark, the lead's notes on the keys", led(LED(B_OCTUP), 200) == 1 && !led(LED(B_OCTDN), 200) && lit_keys() == stj_kb[3].lit && lit_keys());
-    press(B_FX);
-    check("Fill while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj.fill);
-    ms(2000);
+    check("stopped: HOME and PLAY lit, what needs the music dark", led(LED(B_HOME), 1200) == 1 && led(LED(B_PLAY), 1200) == 1 &&
+          !led(LED(B_SCL), 600) && !led(LED(B_ENV), 600) && !led(LED(B_LFO), 600) && !led(LED(B_ARP), 600) && !led(LED(B_GLO), 100) && !led(LED(B_EDIT), 100));
+    check(".. SAVE, SEQ, REC and FX glow", led(LED(B_SEQ), 100) == 2 && led(LED(B_SAVE), 100) == 2 && led(LED(B_FX), 100) == 2 && led(LED(B_REC), 100) == 2);
+    check(".. no light on the keys: nothing plays", !led(LED(B_OCTUP), 200) && !led(LED(B_OCTDN), 200) && !lit_keys());
+    {   /* what needs the music says so, and changes nothing */
+        static const uint8_t B[8] = {B_EDIT, B_HOME, B_SCL, B_ENV, B_LFO, B_GLO, B_ARP, B_OCTUP}, F[8] = {FP_EDIT, FP_HOME, FP_SCL, FP_ENV, FP_LFO, FP_GLO, FP_ARP, FP_OCTUP};
+        static const uint8_t E[5] = {EN_K1, EN_K2, EN_K3, EN_K4, EN_ALGO}, G[5] = {FP_K1, FP_K2, FP_K3, FP_K4, FP_ALGO};
+        stj_song_t a, b;
+        char n[40];
+        sv_take(&a);
+        for (i = 0, k = 1; i < 8u; i++) { press(B[i]); k &= su.open == SUM_FIRST && su.first == F[i]; snprintf(n, sizeof n, "42-first-%u", F[i]); shot(n); }
+        for (i = 0; i < 5u; i++) { turn(E[i], 1); k &= su.open == SUM_FIRST && su.first == G[i]; snprintf(n, sizeof n, "42-first-%u", G[i]); shot(n); }
+        press(B_OCTDN); k &= su.first == FP_OCTDN; shot("42-first-14");
+        key(5); k &= su.first == FP_KEYS && su.open == SUM_FIRST; shot("42-first-4");
+        check("a knob, a key, an effect while stopped: PLAY first, each its own words", k);
+        sv_take(&b);
+        check(".. and nothing changes", !memcmp(&a, &b, sizeof a) && !stj_rq.act && !stj_rq.lift && !stj_rq.edit && !stj_rq.wob && !song.playing);
+        ms(3600);
+        check(".. the list comes back", su.open == SUM_NONE);
+        press(B_SCL); turn(EN_PRESET, 1);
+        check(".. or at once with PRESETS", su.open == SUM_NONE && su.song == 4);
+        turn(EN_PRESET, -5);
+        check("the list stops at its top", su.song == 0);
+        turn(EN_SELECT, 6);
+        check("SELECT moves it too, past a group's name", su.song == 1);
+        ms(100);
+        shot("1b-list");
+        turn(EN_PRESET, 60);
+        ms(100);
+        shot("1c-list-end");
+        check(".. and at the last song", su.song == 21 && !song.playing && stj.mood == 0);
+        press(B_FX); ms(50); shot("1d-star");
+        check("FX: a favourite", sv_bank.mark[21] == SV_STAR && su.msg);
+        check(".. not in the flash at once", !memcmp(nor + 0xE8100, "\xff\xff\xff\xff", 4) && !memcmp(nor + 0xE9100, "\xff\xff\xff\xff", 4));
+        press(B_FX); ms(50); shot("1e-never");
+        check(".. again: never by itself", sv_bank.mark[21] == SV_NEVER);
+        ms(3000);
+        check(".. written a moment later, no words about it", !sv_wait && !su.msg && !memcmp(nor + 0xE8100, &sv_bank, sizeof sv_bank));
+        shot("1f-never-marked");
+        press(B_FX);
+        check(".. and no mark", !sv_bank.mark[21]);
+        turn(EN_PRESET, -60);
+        sv_bank.mark[4] = SV_STAR; sv_bank.mark[8] = SV_NEVER; ms(2000); shot("guide-list");
+        turn(EN_PRESET, 1); ms(100); shot("1g-marks");
+        sv_bank.mark[4] = sv_bank.mark[8] = 0; turn(EN_PRESET, -5);
+    }
+    /* what starts by itself */
+    for (i = 0; i < 400u; i++) for (k = 0, was = 0; k < 1u; k++) {
+        uint32_t v; for (v = 0; v < STJ_NMOOD; v++) sv_bank.mark[v] = v % 3u ? SV_NEVER : v % 2u;
+        v = sl_any(i * 2654435761u >> 4, 0, 255); if (v % 3u || v >= STJ_NMOOD) bad++, printf("FAIL a song that never starts by itself did: %u\n", v);
+        v = sl_any(i * 2654435761u >> 4, 120, 0); if (v != 255u && (!v || v % 3u || abs((int)STJ_MOOD[v].bpm - 120) > 21)) bad++, printf("FAIL autoplay would go to %u\n", v);
+        for (v = 0; v < STJ_NMOOD; v++) sv_bank.mark[v] = SV_NEVER;
+        if (sl_any(i, 0, 255) >= STJ_NMOOD) bad++, printf("FAIL all marked never: nothing to start\n");
+    }
+    memset(sv_bank.mark, 0, sizeof sv_bank.mark);
+    {   uint32_t seen = 0, v; for (i = 0; i < 2000u; i++) { stj_begin(i * 2654435761u ^ i << 7); seen |= 1u << su.now; if (stj.mood != su.now || song.playing) bad++, printf("FAIL the start\n"); }
+        check("the start: every song can come", seen == (1u << STJ_NMOOD) - 1u); (void)v; }
+    stj_mood(0); su.now = su.song = 0; sv_mark(); sv_wait = 0; ms(100);
     press(B_PLAY);
     ms(2100);
     check("PLAY starts", song.playing);
@@ -154,6 +208,7 @@ int main(int argc, char **argv)
     ms(300);
     check("the first click opens Beat and changes nothing", su.open == SUM_BEAT && su.sel == 1 && su_beat(1) == was && stj.cur[0] == was);
     shot("3-menu-just-opened");
+    check("GLO glows, dark hints are over", led(LED(B_GLO), 100) == 2 && led(LED(B_EDIT), 100) == 2);
     check(".. Beat has no keys: OCT+, OCT- and the keys dark", !led(LED(B_OCTUP), 60) && !led(LED(B_OCTDN), 60) && !lit_keys());
     turn(EN_K1, 3);
     check("three clicks: three places on, nothing chosen yet", su.sel == 4u && stj.cur[0] == was);
@@ -167,11 +222,11 @@ int main(int argc, char **argv)
     check("opened and left alone: closed, nothing changed", su.open == SUM_NONE && stj.cur[0] == su_beat(4));
     turn(EN_K3, 1);
     ms(250);
-    turn(EN_K3, 40);
+    turn(EN_K3, 60);
     check("the list stops at its end", su.sel == STJ_COUNT[2] - 1u);
     ms(300);
     shot("5-menu-chords");
-    turn(EN_K3, -40);
+    turn(EN_K3, -60);
     check(".. and at Off, its start", su.sel == 0u);
     ms(300);
     shot("6-menu-chords-off");
@@ -197,7 +252,17 @@ int main(int argc, char **argv)
     shot("10-menu-mood");
     ms(4000);
     for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k];
-    check("PRESETS: the Dark mood with its own four", stj.mood == 1 && i);
+    check("PRESETS: the next song in the list", stj.mood == 4 && su.now == 4);
+    turn(EN_PRESET, 1); ms(250); turn(EN_PRESET, 5); ms(300); shot("10b-list-playing"); ms(4000);
+    for (k = 0, i = 1; k < 4u; k++) i &= stj.cur[k] == STJ_MOOD[1].pick[k];
+    check(".. Dark, with its own four", stj.mood == 1 && i);
+    hold(B_GLO, 200);
+    check("GLO held: the wobble", stj_rq.wob && led(LED(B_GLO), 60) == 1 && su.open == SUM_NONE);
+    let(B_GLO);
+    check(".. let go: over", !stj_rq.wob);
+    hold(B_GLO, 100); hold(B_HOME, 50);
+    check(".. HOME takes over", !stj_rq.wob);
+    let(B_GLO); let(B_HOME); ms(2500);
     turn(EN_SELECT, 1);
     ms(250);
     was = (uint32_t)song.g[G_BPM];
@@ -337,9 +402,14 @@ int main(int argc, char **argv)
     ms(200);
     shot("17c-menu-stairs");
     ms(2300);
-    check("the last choice: Stairs ARP, the sound stays", stj_arp(3) && stj.snd[3] == was && !lit_keys());
+    check("the last choice: Stairs ARP, the sound stays", stj_arp(3) && stj.snd[3] == was);
     ms(1700);
     shot("17d-stairs");
+    {   uint32_t b = stj_kb[3].lit, o = lit_keys(), c, t, on = 0;
+        check(".. its keys: the notes that played before", b && o == b && stj_count(stj_kb[3].base) >= 2);
+        for (t = 0; t < 1200; t++) { ms(5); if (stj.n[3] && stj.step > 1) { c = stj_key_of(3, (int32_t)stj.note[3][0] * 2 - stj.up); on += !(stj_kb[3].lit >> c & 1u); } }
+        check(".. a note that sounds has its light", !on);
+    }
     check(".. ARP pulses", led(LED(B_ARP), 1500) == 3 && led_n < 10);
     press(B_ARP);
     shot("17e-arp");
@@ -372,15 +442,19 @@ int main(int argc, char **argv)
     press(B_ARP);
     press(B_ARP);
     check(".. Random, and round again", stj_rq.arp[3] == ARP_UP);
-    key(4); key(8); key(11);
-    check("keys: the stairs climb the lit ones", stj_count(stj_kb[3].lit) == 3);
+    {   uint32_t b = stj_kb[3].lit, a, c;
+        while (stj.step != 2) ms(5);
+        b = stj_kb[3].lit; for (a = 0; !(b >> a & 1u); a++) ; key(a); c = stj_kb[3].lit;
+        check("a lit key: out, the others stay", c == (b & ~(1u << a)));
+        while (stj.step != 2) ms(5);
+        b = stj_kb[3].lit; key(a); c = stj_kb[3].lit;
+        check(".. a dark one: one more note", (c & b) == b && stj_count(c) == stj_count(b) + 1u);
+    }
     turn(EN_K1, 1);
     ms(4500);
     key(4);
     check("Beat's turn: a key says which knob", su.msg != 0);
     ms(2000);
-    press(B_SEQ);
-    check("SEQ says that it rests", su.msg != 0 && su.open == SUM_NONE);
     ms(57000);
     check("a minute without a touch: not yet", su.open == SUM_NONE);
     ms(4000);
@@ -399,7 +473,7 @@ int main(int argc, char **argv)
     check(".. it stops by itself", !song.playing);
     press(B_SCL);
     press(B_LFO);
-    check("SCL, LFO while stopped: a hint, nothing kept", su.msg && !stj_rq.act && !stj_rq.lift);
+    check("SCL, LFO while stopped: a hint, nothing kept", su.open == SUM_FIRST && !stj_rq.act && !stj_rq.lift);
     hold(B_PLAY, 300);
     check("PLAY down while stopped: not yet", !song.playing && su.open == SUM_NONE);
     let(B_PLAY);
@@ -415,8 +489,8 @@ int main(int argc, char **argv)
     check(".. it stops", !song.playing);
 
     /* EDIT */
-    press(B_HOME); press(B_HOME); ms(200);
     press(B_PLAY); ms(1500);
+    press(B_HOME); press(B_HOME); ms(200);
     was = stj_beat_lit(0);
     press(B_EDIT);
     ms(100);
@@ -465,9 +539,10 @@ int main(int argc, char **argv)
     press(B_PLAY); ms(7000);
     check("stopped", !song.playing);
     hold(B_PLAY, 2500); let(B_PLAY);
-    check("PLAY held 2 s, no songs yet: it says so, nothing starts", su.open == SUM_NONE && su.msg && !song.playing);
+    shot("25b-no-songs");
+    check("PLAY held 2 s, no songs yet: to the end of the list, nothing starts", su.open == SUM_NONE && su.song == 21 && !song.playing);
     ms(2000);
-    hold(B_HOME, 100); turn(EN_SELECT, 3); let(B_HOME);
+    turn(EN_PRESET, -60); while (su.song != su.now) turn(EN_PRESET, 1);
     press(B_SAVE);
     shot("26-save");
     check("SAVE: the list, the first empty place", su.open == SUM_SAVE && su.sel == 0 && !sv_used());
@@ -479,11 +554,12 @@ int main(int argc, char **argv)
     press(B_SAVE); press(B_SAVE);
     ms(50);
     shot("28-saved");
-    check("SAVE twice: saved", su.open == SUM_SAVED && sv_used() == 1 && sv_bank.s[0].used);
+    check("SAVE twice: saved, and it is the song now", su.now == STJ_SAVED && su.open == SUM_SAVED && sv_used() == 1 && sv_bank.s[0].used);
     printf("     (its name: %s)\n", sv_bank.s[0].name);
-    check(".. and written", !sv_wait && !memcmp(nor + 0xE8100, &sv_bank, sizeof sv_bank));
+    check(".. and written", !sv_wait && in_nor());
     check(".. nothing unsaved", !sv_unsaved());
     ms(4000);
+    shot("28b-saved-in-list");
     {
         stj_song_t one = sv_bank.s[0], now;
         press(B_PLAY); ms(1000);
@@ -498,7 +574,7 @@ int main(int argc, char **argv)
         check("SAVE while the band plays: kept, not written yet", sv_used() == 2 && sv_wait && song.playing);
         check(".. SAVE blinks", led(LED(B_SAVE), 800) == 3);
         press(B_PLAY); ms(9000);
-        check(".. written after it stops, never while it plays", !sv_wait && !wrote_playing && !memcmp(nor + 0xE9100, &sv_bank, sizeof sv_bank));
+        check(".. written after it stops, never while it plays", !sv_wait && !wrote_playing && in_nor());
         sv_take(&now);
         check(".. it is the song", !memcmp(&now, &sv_bank.s[1], SV_HEARD) && now.pick[3] == STJ_ARP_PICK);
         printf("     (its name: %s)\n", sv_bank.s[1].name);
@@ -513,41 +589,76 @@ int main(int argc, char **argv)
         ms(200);
         hold(B_PLAY, 1200);
         shot("31-holding");
-        check("PLAY held while stopped: a bar", su.open == SUM_HOLD);
+        check("PLAY held while stopped: it says what comes", su.open == SUM_NONE && su.msg && !song.playing);
         ms(1200);
         shot("32-open");
-        check(".. 2 s: the saved songs", su.open == SUM_OPEN && su_places() == 3);
+        check(".. 2 s: the saved songs", su.song == STJ_SAVED);
         let(B_PLAY);
-        check(".. letting go starts nothing", su.open == SUM_OPEN && !song.playing);
+        check(".. letting go starts nothing", !song.playing);
+        press(B_FX);
+        check(".. FX marks one of them", sv_bank.mark[STJ_SAVED] == SV_STAR);
         press(B_PLAY);
         shot("33-not-saved");
         check("PLAY: his song is not saved, the question", su.open == SUM_LOSE && !song.playing && stj_mix_set[1].tone == 12);
         ms(6500);
         check(".. left alone: he keeps it", su.open == SUM_NONE && stj_mix_set[1].tone == 12);
-        hold(B_PLAY, 2300); let(B_PLAY); press(B_PLAY); press(B_PLAY);
+        turn(EN_PRESET, 1); press(B_PLAY); ms(300);
+        check("the song that was playing goes on as he left it, no question", song.playing && stj_mix_set[1].tone == 12 && su.now == STJ_SAVED + 1u);
+        ms(1000); press(B_PLAY); ms(9000);
+        turn(EN_PRESET, -1); press(B_PLAY); press(B_PLAY);
         ms(300);
         shot("34-opened");
         sv_take(&now);
         check("PLAY again: the first song, and it plays", song.playing && su.open == SUM_NONE && !memcmp(&now, &one, SV_HEARD) && stj_beat_lit(0) == 0x101u);
         ms(3000);
         press(B_PLAY); ms(9000);
-        hold(B_PLAY, 2300); let(B_PLAY); turn(EN_SELECT, 1); press(B_PLAY); ms(300);
+        turn(EN_PRESET, 1); press(B_PLAY); ms(300);
+        while (stj.bar & 3u) ms(5);
         sv_take(&now);
-        check("the second song: the stairs, the speed, the keys", song.playing && !memcmp(&now, &sv_bank.s[1], SV_HEARD) && stj_arp(3) && stj_rq.speed[3] == 1 && stj_count(stj_kb[3].lit) == 2);
+        check("the second song: the stairs, the speed, the keys", song.playing && !memcmp(&now, &sv_bank.s[1], SV_HEARD) && stj_arp(3) && stj_rq.speed[3] == 1 && stj_kb[3].base == (sv_bank.s[1].lit[3] & 0x7FFFFFFu));
+        turn(EN_PRESET, 1); ms(250); turn(EN_PRESET, -1); ms(300); shot("34b-saved-while-playing"); ms(1300);
+        check("another saved song while the band plays: it waits for the bar", stj_rq.swap || su.now == STJ_SAVED);
+        ms(5000); while (stj.bar & 3u) ms(5);
+        sv_take(&now);
+        check(".. and is there, the band plays on", song.playing && !stj_rq.swap && !memcmp(&now, &one, SV_HEARD));
         ms(1000); press(B_PLAY); ms(9000);
-        check(".. stopped", !song.playing);
+        check(".. stopped", !song.playing && su.song == STJ_SAVED);
+        sv_wait = 1; ms(2500);                      /* (both copies the same now) */
+        sv_wait = 1; ms(2500);
 
         /* the power goes, and comes */
         sv_boot();
         check("switched off and on: both are there", sv_used() == 2 && !memcmp(&one, &sv_bank.s[0], sizeof one));
+        check(".. and the marks", sv_bank.mark[STJ_SAVED] == SV_STAR && !sv_bank.mark[STJ_SAVED + 1u]);
         nor[0xE9100 + 40] ^= 0x55;
         sv_boot();
-        check("the newest copy damaged: the one before it", sv_used() == 1 && !memcmp(&one, &sv_bank.s[0], sizeof one));
-        for (i = 0; i < SV_N; i++) { stj_mood(i % STJ_NMOOD); stj_surprise(i * 2654435761u); ms(20); stj_mix_set[i % 4u].tone = (int8_t)(i % 25u) - 12; stj_space_set.band = (uint8_t)(i % 11u); sv_save(i); printf("%s%s", i ? ", " : "     (names: ", sv_bank.s[i].name); }
+        check("the newest copy damaged: the one before it", sv_used() == 2 && !memcmp(&one, &sv_bank.s[0], sizeof one));
+        {   /* the songs of 0.4: the same bank without the marks */
+            uint8_t old[1848]; stj_song_t two = sv_bank.s[1];
+            check("a bank of 0.4 is 1848 bytes", SV_OLD == sizeof old);
+            memcpy(old, &sv_bank, sizeof old); st_save(OBJ_SONGS, old, sizeof old); sv_boot();
+            check("the songs of 0.4 are there, nothing marked", sv_used() == 2 && !memcmp(&two, &sv_bank.s[1], sizeof two) && !sv_bank.mark[STJ_SAVED]);
+        }
+        sv_bank.mark[STJ_SAVED + 3u] = SV_NEVER;
+        for (i = 0; i < SV_N; i++) { stj_surprise(i % STJ_NMOOD, i * 2654435761u); ms(20); stj_mix_set[i % 4u].tone = (int8_t)(i % 25u) - 12; stj_space_set.band = (uint8_t)(i % 11u); sv_save(i); printf("%s%s", i ? ", " : "     (names: ", sv_bank.s[i].name); }
         printf(")\n");
+        check("a new song in a place: the old one's mark is gone", !sv_bank.mark[STJ_SAVED + 3u]);
         ms(3000);
         for (i = 0, k = 1; i < SV_N * SV_N; i++) k &= i / SV_N == i % SV_N || strcmp(sv_bank.s[i / SV_N].name, sv_bank.s[i % SV_N].name);
         check("twenty songs, twenty names", sv_used() == SV_N && k);
+        {   /* the start with saved songs; a song in another key than its mood's (autoplay) keeps it */
+            uint32_t mine = 0, bad0 = bad, home; stj_song_t now0;
+            for (i = 0; i < 60u; i++) {
+                stj_begin(i * 2654435761u ^ i << 9); ms(60);
+                if (su.now >= STJ_SAVED) { mine++; sv_take(&now0); if (memcmp(&now0, &sv_bank.s[su.now - STJ_SAVED], SV_HEARD) || song.playing) bad++; }
+                if (sv_unsaved()) bad++;
+            }
+            check("the start: a saved song too, as it was saved, nothing to lose", mine > 5u && mine < 55u && bad == bad0);
+            stj_mood(7); home = (STJ_MOOD[7].home + 5u) % 12u; stj.home = (uint8_t)home; ms(20); sv_save(4); stj_mood(3); ms(20);
+            sv_open(4); ms(60); sv_take(&now0);
+            check("a song in another key comes back in it", stj.home == home && !memcmp(&now0, &sv_bank.s[4], SV_HEARD));
+            stj_rq.play = 2; ms(50); su.now = su.song = STJ_SAVED + 4u; ms(3000);
+        }
         press(B_SAVE);
         check("all places full: the first one", su.open == SUM_SAVE && su.sel == 0);
         for (i = 0; i <= SV_N; i++) turn(EN_SELECT, 1);
@@ -557,6 +668,11 @@ int main(int argc, char **argv)
         shot("35-save-full");
         press(B_HOME);
         check("HOME: out of the list, no question", su.open == SUM_NONE);
+        for (i = 0; i < SV_N; i++) { su.song = (uint8_t)(STJ_SAVED + i); ms(20); if (i % 5u == 4u) { char n[40]; snprintf(n, sizeof n, "35b-list-saved-%u", i); shot(n); } }
+        {   uint32_t w, x; char a[10]; for (k = 0; k < 5u; k++) for (i = 0; sv_word(a, k < 4u ? SV_WORD[k] : SV_MOOD, i); i++) ; 
+            for (w = i = 0, x = 1; i <= sizeof SV_MOOD - 1u; i++) { if (SV_MOOD[i] == ' ' || !SV_MOOD[i]) { w++; x &= i - k <= 7u || w == 1; k = i + 1u; } }
+            for (k = 0; k < 4u; k++) { const char *p, *q; for (p = q = SV_WORD[k]; ; p++) if (*p == ' ' || !*p) { x &= p - q <= 7; q = p + 1; if (!*p) break; } }
+            check("a short word for every mood, none too long", w == STJ_NMOOD && x); }
         nor_fail = 1; sv_wait = 1; ms(100); nor_fail = 0;
         check("the flash fails: it says so, the songs stay", su.msg && sv_used() == SV_N);
         check("nothing else in the flash is touched", !nor_bad && !wrote_playing);
@@ -565,10 +681,14 @@ int main(int argc, char **argv)
 
     /* autoplay */
     ms(3000);
-    press(B_GLO);
+    turn(EN_PRESET, -60); press(B_PLAY); if (su.open == SUM_LOSE) press(B_PLAY); ms(1000); press(B_PLAY); ms(12000);
+    check("Big Rock again, stopped", !song.playing && su.now == 0 && su.song == 0);
+    sv_bank.mark[0] = SV_NEVER;
+    press(B_SEQ);
     ms(100);
     shot("36-autoplay");
-    check("GLO while stopped: it plays, by itself", song.playing && stj_rq.autop && su.open == SUM_AUTO);
+    check("SEQ while stopped: it plays, by itself", song.playing && stj_rq.autop && su.open == SUM_AUTO);
+    check(".. a song marked never: the next one instead", su.now == 4 && stj.mood == 4);
     ms(6000);
     check(".. the star after 5 s", su.open == SUM_STAR && stj_rq.autop);
     ms(5000);
@@ -581,21 +701,35 @@ int main(int argc, char **argv)
     shot("40-help-autoplay");
     let(B_REC);
     check("REC held: autoplay goes on", stj_rq.autop && !su.help);
-    press(B_GLO);
-    check("GLO again: off, the band plays on", !stj_rq.autop && song.playing && su.open == SUM_NONE);
-    press(B_GLO); ms(1000); turn(EN_K2, 1);
+    press(B_SEQ);
+    check("SEQ again: off, the band plays on", !stj_rq.autop && song.playing && su.open == SUM_NONE);
+    press(B_SEQ); ms(1000); turn(EN_K2, 1);
     check("a knob: off, and its menu", !stj_rq.autop && su.open == SUM_BASS);
     ms(4500);
-    press(B_GLO); ms(7000); press(B_FX);
+    press(B_SEQ); ms(7000); press(B_FX);
     check("FX: off, and a Fill", !stj_rq.autop && su.open == SUM_NONE && (stj.fill || stj_rq.act));
-    press(B_GLO); ms(7000); key(5);
+    press(B_SEQ); ms(7000); key(5);
     check("a key: off", !stj_rq.autop);
+
+    {   /* half a minute on: another song, in the same key, the tempo on its way before */
+        uint32_t key0, t, from, now0, slow = 0; int32_t last;
+        turn(EN_PRESET, 1); ms(250); turn(EN_PRESET, 60); turn(EN_PRESET, -60); turn(EN_PRESET, 14); ms(5000);
+        press(B_SEQ); ms(500);
+        key0 = stj.home; now0 = su.now; from = (uint32_t)song.g[G_BPM]; last = (int32_t)from;
+        for (t = 0; t < 14000 && su.now == now0; t++) { ms(5); slow += abs(song.g[G_BPM] - last) > 2 && su.now == now0; last = song.g[G_BPM]; }
+        printf("     (autoplay: %u -> %u after %.0f s, %u -> %d BPM)\n", now0, su.now, t * .005, from, song.g[G_BPM]);
+        check("autoplay slips into another song", su.now != now0 && t * 5 >= 30000 && song.playing && stj_rq.autop && su.song == su.now);
+        check(".. in the key that played, the tempo eased", stj.home == key0 && !slow && song.g[G_BPM] == (su.now < STJ_SAVED ? STJ_MOOD[su.now].bpm : sv_bank.s[su.now - STJ_SAVED].bpm));
+        ms(50); shot("37b-autoplay-new-song");
+        ms(300); check(".. nothing of his is lost by it", !sv_unsaved());
+        press(B_SEQ);
+    }
 
     /* help */
     hold(B_REC, 700);
     shot("38-help-main-1");
     check("REC held: help", su.help && led(LED(B_REC), 60) == 1);
-    for (i = 2; i <= SU_PAGES; i++) { char n[40]; ms(5000); snprintf(n, sizeof n, "38-help-main-%u", i); shot(n); }
+    for (i = 2; i <= 8u; i++) { char n[40]; ms(4000); snprintf(n, sizeof n, "38-help-main-%u", i); shot(n); }
     let(B_REC);
     check(".. let go: back", !su.help && su.open == SUM_NONE);
     press(B_REC);
@@ -611,12 +745,19 @@ int main(int argc, char **argv)
     check(".. until its time is up", su.open == SUM_NONE);
     for (i = 0; i < SUM_NONE; i++) {               /* .. of every screen */
         char n[40];
-        if (i == SUM_SAVED || i == SUM_HOLD || i == SUM_DESK || i == SUM_STAR || i == SUM_ABOUT || i == SUM_AUTO) continue;
+        if (i == SUM_SAVED || i == SUM_FIRST || i == SUM_DESK || i == SUM_STAR || i == SUM_ABOUT || i == SUM_AUTO) continue;
         su.open = (uint8_t)i; su.help = 1; su.force = 1; stj_draw(0);
         snprintf(n, sizeof n, "39-help-%02u", i); shot(n);
         check("help for it", su_help_of() != HP_BAND);
     }
-    su.help = 0; su.open = SUM_NONE;
+    su.open = SUM_NONE; song.playing = 0; su.help = 1;
+    for (i = 0; i < 3u; i++) { char n[40]; su.help_t = fm1_ms - i * SU_PAGE; stj_draw(0); snprintf(n, sizeof n, "39b-help-list-%u", i); shot(n); }
+    song.playing = 1;
+    su.help = 0;
+    for (i = 0; i < HP_N; i++) for (k = 0; k < 4u && SU_HELP[i].line[k].what; k++) {
+        const su_line_t *l = &SU_HELP[i].line[k];
+        if (text_w(&AF_B, l->what) > 228 || (l->key && text_w(&AF_B, l->key) > 222)) { bad++; printf("FAIL help too wide: %s\n", l->what); }
+    }
 
     /* the desk */
     ms(1000);
@@ -639,7 +780,9 @@ int main(int argc, char **argv)
     ms(50);
     su.help = 0;
     for (i = 0; i < 5u; i++)                       /* every name in every menu */
-        for (su.open = (uint8_t)i, su.moved = 1, su.sel = 0; su.sel < su_count(i); su.sel++) { su.t = fm1_ms; stj_draw(0); }
+        for (su.open = (uint8_t)i, su.moved = 1, su.sel = 0; su.sel < (i < 4u ? STJ_COUNT[i] : sl_rows()); su.sel++) { su.t = fm1_ms; stj_draw(0); }
+    for (i = 0; i < STJ_NMOOD; i++) { su.open = SUM_NONE; stj_rq.mood = (uint8_t)i; stj_draw(0); if (i == 24 || i == 12) shot(i == 24 ? "43-long-name" : "43-long-name-2"); }
+    stj_rq.mood = STJ_NONE;
     if (cut) printf("     (cut: %s)\n", cut_s);
     check("no text is cut on any screen", !cut);
     su.open = SUM_NONE;

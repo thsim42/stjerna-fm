@@ -38,6 +38,10 @@
   .run #count { display: block; } .run #go { display: none; }
   .again #go { display: inline-block; margin-top: 16px; } .again #count { display: none; }
   #status { font-size: 19px; font-weight: 600; margin: 18px 0 0; min-height: 1.6em; }
+  #pick { display: none; margin: 18px 0 0; } .pick #pick { display: block; } .pick #count, .pick #front { display: none; }
+  #pick button { display: block; width: 100%; max-width: 420px; margin: 0 auto 10px; padding: 12px 20px; font-weight: 700; overflow-wrap: anywhere; }
+  #pick button:hover { background: #000; color: #fff; }
+  #pick #none { background: #000; color: #ccc; border-color: #777; font-weight: 400; }
   ol { list-style: none; counter-reset: n; text-align: left; margin: 36px 0 0; padding: 0; border-top: 1px solid #333; }
   ol li { counter-increment: n; padding: 14px 0 14px 44px; border-bottom: 1px solid #333; position: relative; }
   ol li::before { content: counter(n); position: absolute; left: 4px; font-size: 24px; line-height: 1.2; font-weight: 800; color: #aaa; }
@@ -60,6 +64,7 @@
     <button id="go" disabled data-t="install"></button>
     <div id="count" aria-hidden="true"><span id="num">1</span><small>%</small></div>
     <p id="status" role="status"></p>
+    <div id="pick"><div id="devices"></div><button id="none">None of these</button></div>
     <p id="front">Keep this page in front until it says 100%.</p>
     <button id="retry">Try again</button>
   </div>
@@ -71,7 +76,8 @@
   </ol>
   <footer>
     <p>The FM-1's screen goes dark while it installs and comes back by itself. One file for every FM&#8209;1, old and new.
-      If it doesn't work: use a cable that carries data (not only power), close other music programs, and press Install again.</p>
+      If it doesn't work: use a cable that carries data (not only power), close other music programs, and press Install again.
+      Still nothing? Try another USB socket, then restart the computer and try again.</p>
     <details>
       <summary data-t="stockTitle"></summary>
       <p data-t="back"></p>
