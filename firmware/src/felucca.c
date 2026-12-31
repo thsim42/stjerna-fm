@@ -140,4 +140,5 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 #ifdef STJERNA
 #include "stj_ui.c"             /* the screens, knobs, buttons and LEDs, instead of ui_input / ui_leds / ui_draw */
 #endif
+#include "fm1_clock.h"           /* fm1_clock_stock(): full speed under every bootloader */
 #include "main.c"

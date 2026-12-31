@@ -30,6 +30,9 @@ const clock = (() => {
 const sleep = (ms) => new Promise((r) => clock.set(r, ms));
 const OPEN_MS = 5000;                                  // a port that another program holds may never open
 const IS_OTA = (id) => /^ota-/i.test(id.model);
+const FM1_NAME = /fm-1|felucca|ota|composite|sinco|usb-midi/i;
+// Stjerna FM: some computers call the two directions of one device differently ("MIDIIN2 (FM-1)", "MIDIOUT2 (FM-1)")
+const pairName = (s) => (s || "").toLowerCase().replace(/(midi)?(in|out)(put)?(?![a-z])/g, "").replace(/\s+/g, " ").trim();
 
 // errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
 // mismatch (detail: the identity the device reports), badreq, busy (a port that does not open), again (stop() was called)
@@ -131,6 +134,50 @@ export class Updater {
     this.access = access;
     this.log = log || (() => {});
     this.stopped = false; this.stuck = false;
+    this.others = null;                                // the names of the other gear, once the FM-1 is known (meet())
+    this.clicked = null;                               // the name the person clicked
+  }
+
+  // Stjerna FM: what the computer calls the devices it sees now
+  names(ports = this.access.inputs) {
+    return [...new Set([...ports.values()].filter((p) => p.state !== "disconnected").map((p) => p.name || "(no name)"))];
+  }
+
+  // Stjerna FM: who is the FM-1? One with a name we know, else the one the person clicks: pick(() => names, the one that did
+  // not answer) gives a name, or null to give up. Nothing is sent to a device with another name before that click. From then on
+  // the FM-1 is whatever is not one of the other devices: it restarts twice, and may come back under another name
+  async meet(pick) {
+    let dev = await this.find(), wrong = null;
+    while (!dev && !this.stuck) {
+      this.log(`no FM-1 by its name. MIDI in: ${this.names().join(", ") || "none"}. MIDI out: ${this.names(this.access.outputs).join(", ") || "none"}`);
+      if (!pick || !this.names().length) return null;
+      const name = await pick(() => this.names(), wrong);
+      this.check();
+      if (!name) return null;
+      this.log(`clicked: ${name}`);
+      this.clicked = wrong = name;
+      dev = await this.find();
+      if (!dev) this.clicked = null;
+    }
+    if (!dev) return null;
+    dev.link.close();
+    this.others = new Set(this.names().filter((n) => n !== dev.name));
+    return dev;
+  }
+  // may this one be asked whether it is the FM-1?
+  mine(name) {
+    if (this.clicked !== null && !this.others) return (name || "(no name)") === this.clicked;
+    return FM1_NAME.test(name || "") || (this.others !== null && !this.others.has(name || "(no name)"));
+  }
+  // the outputs that may belong to an input: the same name, or nearly, or (never another device's) any that has no input
+  outputs(input) {
+    const outs = [...this.access.outputs.values()].filter((o) => o.state !== "disconnected");
+    const same = outs.find((o) => o.name === input.name);
+    if (same) return [same];
+    const near = outs.filter((o) => pairName(o.name) === pairName(input.name));
+    if (near.length || (this.clicked === null && !this.others)) return near;
+    const ins = this.names().map(pairName);
+    return outs.filter((o) => !ins.includes(pairName(o.name)));
   }
 
   // give up whatever runs: it ends with the code 'again' within a second or so. The device keeps its place: it asks
@@ -138,16 +185,13 @@ export class Updater {
   stop() { this.stopped = true; }
   check() { if (this.stopped) throw fail("again", "stopped by the person"); }
 
-  // every in/out pair with the same port name that answers the handshake
+  // every in/out pair of an FM-1's name (or the one the person clicked) that answers the handshake
   async find(filter) {
-    const outs = [...this.access.outputs.values()];
     this.stuck = false;
-    for (const input of this.access.inputs.values()) {
+    const all = [...this.access.inputs.values()].filter((i) => i.state !== "disconnected" && this.mine(i.name));   // never probe other gear
+    all.sort((a, b) => FM1_NAME.test(b.name || "") - FM1_NAME.test(a.name || ""));
+    for (const input of all) for (const output of this.outputs(input)) {
       this.check();
-      if (input.state === "disconnected") continue;
-      if (!/fm-1|felucca|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
-      const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
-      if (!output) continue;
       try {
         const late = {}, open = Promise.all([input.open(), output.open()]);
         open.catch(() => {});
@@ -157,7 +201,7 @@ export class Updater {
       } catch (_) { this.stuck = true; this.log(`${input.name}: the port is taken`); continue; }
       const link = new Link(input, output);
       const id = await handshake(link, 2);
-      if (id && (!filter || filter(id))) return { link, id, name: input.name };
+      if (id && (!filter || filter(id))) return { link, id, name: input.name || "(no name)" };
       link.close();
     }
     return null;

@@ -279,12 +279,81 @@ def planet(g):                                            # Space
     g.line(r[1:36], 5.4, 0); g.line(r[0:37], 2.4)
 
 
+def afro(g):                                              # Funk
+    for a in range(0, 360, 30): g.ell(16 + 9.5 * math.cos(math.radians(a)) - 5, 12.5 + 8 * math.sin(math.radians(a)) - 4.4, 16 + 9.5 * math.cos(math.radians(a)) + 5, 12.5 + 8 * math.sin(math.radians(a)) + 4.4)
+    g.ell(5, 3, 27, 23); g.ell(8.2, 9.5, 23.8, 31, 0); g.ell(9.8, 10.5, 22.2, 30)
+    g.rr(9.8, 15, 15.4, 19.6, 2, 0); g.rr(16.6, 15, 22.2, 19.6, 2, 0); g.rr(12, 15, 20, 16.4, 0, 0); g.arc(16, 22.5, 3.4, 20, 160, 1.4, 0)
+# ---- drafts: the 15 new moods, the two marks
+def cocktailball(g):                                      # Mirrorball
+    g.ell(5, 9, 27, 31); g.line([(16, 0), (16, 9)], 1.8)
+    for y in (15, 20, 25): g.rr(4, y - .7, 28, y + .7, 0, 0)
+    for x in (11, 16, 21): g.rr(x - .7, 9, x + .7, 31, 0, 0)
+    for x, y in ((3.5, 6), (28.5, 6)):
+        g.poly([(x, y - 5), (x + 1.2, y - 1.2), (x + 3.5, y), (x + 1.2, y + 1.2), (x, y + 5), (x - 1.2, y + 1.2), (x - 3.5, y), (x - 1.2, y - 1.2)])
+def factory(g):                                           # Warehouse
+    g.poly([(2, 30), (2, 14), (10, 8), (10, 14), (18, 8), (18, 14), (24, 9.5), (24, 1), (29.5, 1), (29.5, 30)])
+    for x in (6, 13, 20): g.rr(x, 19, x + 4.5, 24, 0, 0)
+def chili(g):                                             # Hot Salsa
+    g.poly([(18, 8), (29, 9), (28.5, 17), (23, 24), (14, 29), (3, 30), (2.5, 28), (10, 25), (16, 19)])
+    g.ell(17, 5.5, 29.5, 16); g.line([(24, 7), (24.5, 3.5), (28, 1.8)], 2.6)
+    g.line([(25.6, 12), (24.6, 16.5), (21, 21)], 1.6, 0)
+def hammock(g):                                           # Hammock: between two palms
+    for a, b in ((5, 1), (27, -1)):
+        g.line([(a, 30), (a + b, 9)], 2.6)
+        for dx, dy in ((-5, 3), (5, 3), (-4, -3), (4, -3)): g.line([(a + b, 8), (a + b + dx * .9, 7 + dy)], 2.2)
+    g.poly([(6 + (20 * i / 12), 16 + 9 * (1 - ((i - 6) / 6) ** 2)) for i in range(13)] + [(26, 15), (6, 15)])
+    g.poly([(8 + (16 * i / 12), 14.5 + 5.5 * (1 - ((i - 6) / 6) ** 2)) for i in range(13)] + [(24, 12), (8, 12)], 0)
+def heart(g):                                             # Velvet
+    g.ell(2, 4, 17, 19); g.ell(15, 4, 30, 19); g.poly([(3.6, 15.5), (16, 9), (28.4, 15.5), (16, 30)])
+def martini(g):                                           # Smoky Bar
+    g.poly([(2, 5), (30, 5), (16, 20)]); g.poly([(8.5, 8), (23.5, 8), (21, 10.6), (11, 10.6)], 0)
+    g.line([(16, 18), (16, 28)], 2.4); g.rr(8, 27.4, 24, 30.4, 1); g.line([(18, 12), (26, 1.5)], 1.6); g.ell(14, 10.5, 19, 15.5, 0)
+def cloud(g):                                             # Cloud Nine
+    g.ell(1, 13, 15, 27); g.ell(7, 5, 24, 22); g.ell(17, 11, 31, 27); g.rr(7, 15, 25, 27, 2)
+def cowboy(g):                                            # Dusty Road: a hat
+    g.poly([(8, 20), (10, 7), (14, 5), (16, 7), (18, 5), (22, 7), (24, 20)]); g.rr(8, 16, 24, 18.4, 0, 0)
+    g.poly([(1, 15), (6, 20), (16, 22), (26, 20), (31, 15), (29, 23), (22, 27), (10, 27), (3, 23)])
+def megaphone(g):                                         # Loud Kids
+    g.poly([(3, 12), (9, 12), (22, 4), (22, 26), (9, 19), (3, 19)]); g.poly([(6, 20), (11, 21), (13, 29), (8, 29)])
+    g.arc(21, 15, 8, -45, 45, 2.4)
+def joystick(g):                                          # High Score
+    g.ell(11.5, 1, 20.5, 10); g.line([(16, 8), (16, 21)], 3)
+    g.rr(10, 17.5, 22, 22, 2); g.rr(3, 20.5, 29, 30.5, 3); g.ell(21, 23, 26, 28, 0)
+def clapper(g):                                           # Big Screen
+    g.rr(3, 13, 29, 29, 2); g.poly([(2.5, 8), (28, 1.5), (29.4, 6.6), (4, 12.6)])
+    for x in (8, 15, 22): g.poly([(x, 6.2 - (x - 8) * .25), (x + 3, 5.4 - (x - 8) * .25), (x + 6, 10 - (x - 8) * .25), (x + 3, 10.8 - (x - 8) * .25)], 0)
+def zzz(g):                                               # Sleepyhead
+    for x, y, s, w in ((2, 14, 14, 3.4), (15, 5, 9, 2.8), (24.5, 1.8, 5.5, 2.2)):
+        g.line([(x + 1.5, y + 1), (x + s, y + 1), (x + 1.5, y + s), (x + s, y + s)], w)
+def flame(g):                                             # Full Throttle
+    g.poly([(17, 0), (20, 7), (26, 13), (28, 20), (25, 27), (19, 31), (12, 31), (6, 27), (4, 20), (7, 13), (10, 16), (13, 9)])
+    g.poly([(17, 15), (21, 22), (20, 27), (16, 29), (12, 27), (11.5, 22), (15, 21)], 0)
+def skate(g):                                             # No Brakes: a skateboard
+    g.line([(2, 11), (6, 16), (26, 16), (30, 11)], 3.6)
+    for x in (9, 23): g.ell(x - 4, 19, x + 4, 27); g.ell(x - 1.4, 21.6, x + 1.4, 24.4, 0)
+def thunder(g):                                           # Cold Thunder
+    g.ell(1, 7, 14, 19); g.ell(7, 1, 23, 17); g.ell(17, 6, 31, 19); g.rr(6, 11, 25, 19, 2)
+    g.poly([(18, 14), (10, 23), (15, 23), (12, 32), (23, 20.5), (17.5, 20.5), (21, 14)], 0)
+    g.poly([(17.6, 16), (11.4, 22.4), (16.2, 22.4), (13, 31.5), (21.5, 21.4), (16.4, 21.4), (19.6, 16)])
+def noentry(g):
+    g.ell(4, 4, 28, 28); g.rr(8.5, 13.6, 23.5, 18.4, .6, 0)
+def noentry_bar(g): g.rr(8.5, 13.6, 23.5, 18.4, .6)
+
+def cassette(g):                                          # ENV: the tape stops
+    g.rr(1, 6, 31, 27, 3); g.rr(5, 10, 27, 20, 2, 0)
+    for x in (11, 21): g.ell(x - 4, 11, x + 4, 19); g.ell(x - 1.5, 13.5, x + 1.5, 16.5, 0)
+    g.poly([(9, 27), (11, 22.5), (21, 22.5), (23, 27)], 0)
+def arrow_up(g):                                          # LFO: the band goes higher
+    g.poly([(16, 2), (28, 15), (20.5, 15), (20.5, 30), (11.5, 30), (11.5, 15), (4, 15)])
+def wiggle(g):                                            # GLO: the wobble
+    for y in (9, 22): g.line([(2 + 28 * i / 40, y + 4 * math.sin(i / 40 * 4 * math.pi)) for i in range(41)], 4)
+
 ICONS = (("BEAT", drum), ("BASS", speaker), ("CHORD", guitar), ("LEAD", note), ("STAR", star), ("TEMPO", metronome),
          ("AGAIN", again), ("UP", stairs_up), ("DOWN", stairs_down), ("WAVE", stairs_wave), ("SKIP", stairs_skip),
          ("DICE", dice), ("ROOM", house), ("STARS", stars), ("KICK", kick), ("SNARE", snare), ("HIHAT", hihat),
          ("DISK", disk), ("ROBOT", robot), ("HELP", question), ("MOOD", bolt), ("DARK", raincloud), ("FAST", faster), ("WEIRD", spiral), ("HEAVY", weight),
-         ("BLUES", shades), ("NIGHT", moon), ("PARTY", balloon), ("GARAGE", garage), ("SURF", wave), ("FUNK", disco),
-         ("SPACE", planet))                               # (UP ..: ARP_UP ..; from MOOD on: the moods in STJ_MOOD's order)
+         ("BLUES", shades), ("NIGHT", moon), ("PARTY", balloon), ("GARAGE", garage), ("SURF", wave), ("FUNK", afro),
+         ("SPACE", planet), ("M12", cocktailball), ("M13", factory), ("M14", chili), ("M15", hammock), ("M16", heart), ("M17", martini), ("M18", cloud), ("M19", cowboy), ("M20", megaphone), ("M21", joystick), ("M22", clapper), ("M23", zzz), ("M24", flame), ("M25", skate), ("M26", thunder), ("NO", noentry), ("NOBAR", noentry_bar), ("TAPE", cassette), ("HIGHER", arrow_up), ("WOBBLE", wiggle))                               # (UP ..: ARP_UP ..; from MOOD on: the moods in STJ_MOOD's order)
 
 
 def c_bytes(name, b):

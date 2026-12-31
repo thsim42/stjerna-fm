@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Stjerna FM: the screens of SAVE, the saved songs, EDIT and autoplay (stj_ui.c has the others, and shows them) */
+/* Stjerna FM: the screens of SAVE, EDIT and autoplay (stj_ui.c has the others, and shows them) */
 
 /* a coloured bar on top: a picture, a name and the button or knob it is about */
 static void su_bar(uint32_t icon, const char *name, const char *key, uint16_t col)
@@ -13,8 +13,8 @@ static void su_bar(uint32_t icon, const char *name, const char *key, uint16_t co
 /* s as large as w px allow, in a strip whose middle is y */
 static void su_fit(int32_t x, int32_t y, int32_t w, const char *s, uint16_t fg, uint16_t bg)
 {
-    int big = text_w(&AF_B, s) <= w;
-    cv_text_on(x, y - (big ? 14 : 10), big ? &AF_B : &AF_M, s, fg, bg);
+    int big = text_w(&AF_B, s) <= w, mid = big || text_w(&AF_M, s) <= w;
+    cv_text_on(x, y - (big ? 14 : mid ? 10 : 7), big ? &AF_B : mid ? &AF_M : &AF_S, s, fg, bg);
 }
 static void su_fit_mid(int32_t y, const char *s, uint16_t fg, uint16_t bg)
 {
@@ -24,19 +24,18 @@ static void su_fit_mid(int32_t y, const char *s, uint16_t fg, uint16_t bg)
 
 /* ------------------------------------------------------------- songs --- */
 #define SU_SONG 35
-static uint32_t su_places(void) { return su.open == SUM_SAVE || su.open == SUM_REPLACE ? SV_N + 1u : sv_used() + 1u; }
-static void su_songs(void)
+#define SU_PLACES (SV_N + 1u)                           /* the twenty places, and Cancel */
+static void su_songs(void)                              /* SAVE: which place? */
 {
-    int save = su.open == SUM_SAVE;
-    uint32_t n = su_places(), i, top = su.sel < 2u || n <= 5u ? 0u : su.sel + 3u > n ? n - 5u : su.sel - 2u;
+    uint32_t n = SU_PLACES, i, top = su.sel < 2u || n <= 5u ? 0u : su.sel + 3u > n ? n - 5u : su.sel - 2u;
     if (su_new(0, su.open)) {
-        su_bar(SI_DISK, save ? "Save song" : "Open song", save ? "SAVE" : "PLAY", SC_STAR);
+        su_bar(SI_DISK, "Save song", "SAVE", SC_STAR);
         cv_begin(240, 20, SC_BG);
-        cv_text_in(0, 0, 240, &AF_M, save ? "SELECT save slot - press SAVE" : "SELECT a song - press PLAY", SC_TEXT, SC_BG);
+        cv_text_in(0, 0, 240, &AF_M, "SELECT save slot - press SAVE", SC_TEXT, SC_BG);
         cv_blit(0, SU_TITLE);
     }
     for (i = 0; i < 5u; i++) {
-        uint32_t it = top + i, sel = it == su.sel, last = it + 1u == n, at = last ? SV_N : save ? it : sv_nth(it);
+        uint32_t it = top + i, sel = it == su.sel, last = it + 1u == n, at = last ? SV_N : it;
         uint16_t bg = sel ? SC_STAR : SC_BG;
         int full = at < SV_N && sv_bank.s[at].used;
         if (!su_new(1u + i, it >= n ? 0xFFFFu : it | sel << 8 | n << 12 | top << 20))
@@ -110,23 +109,10 @@ static void su_saved(void)
     su_fit_mid(94, sv_bank.s[su.slot].name, SC_TEXT, SC_BG);
     cv_blit(0, 24);
     cv_begin(240, 48, SC_BG);                            /* (it is written when the music stops: stj_save.c) */
-    cv_text_in(0, 0, 240, &AF_M, song.playing ? "Stop the music with PLAY" : "To open it again:", SC_SOFT, SC_BG);
-    cv_text_in(0, 22, 240, &AF_M, song.playing ? "before you switch off" : "hold PLAY for 2 seconds", SC_SOFT, SC_BG);
+    cv_text_in(0, 0, 240, &AF_M, song.playing ? "Stop the music with PLAY" : "It is last in the song list.", SC_SOFT, SC_BG);
+    cv_text_in(0, 22, 240, &AF_M, song.playing ? "before you switch off" : "Hold PLAY 2 s to see it", SC_SOFT, SC_BG);
     cv_blit(0, 164);
 }
-static void su_holding(void)                             /* PLAY held while the music is stopped */
-{
-    if (su_new(0, SUM_HOLD)) {
-        lcd_fill(0, 0, 240, 240, SC_BG);
-        cv_begin(240, 120, SC_BG);
-        su_icon(104, 0, SI_DISK, SC_STAR, SC_BG);
-        cv_text_in(0, 48, 240, &AF_B, "Keep holding", SC_TEXT, SC_BG);
-        cv_text_in(0, 76, 240, &AF_B, "to open a song", SC_TEXT, SC_BG);
-        cv_blit(0, 50);
-    }
-    su_time(1, fm1_ms - su.play_t, SU_SONGS, 1);
-}
-
 /* -------------------------------------------------------------- EDIT --- */
 static const char *const SU_DRUM[3] = {"Kick", "Snare", "Hi-hat"};
 #define SU_CELL(i) (42 + (int32_t)(i) * 12 + (int32_t)((i) >> 2) * 2)
@@ -179,17 +165,17 @@ static void su_edit(void)                                /* the whole beat, the 
 /* ---------------------------------------------------------- autoplay --- */
 static void su_auto(void)
 {
-    static const char *const NEW[4] = {"New beat", "New bass", "New chords", "New lead"};
-    uint32_t k = stj.autok & 3u, news = su.moved;
+    static const char *const NEW[5] = {"New beat", "New bass", "New chords", "New lead", "New song"};
+    uint32_t k = stj.autok < 4u ? stj.autok : 4u, news = su.moved;
     uint16_t col = news ? SU_COL[k] : SC_STAR;
-    if (!su_new(0, news ? 1u + k + (uint32_t)su_cur(k) * 8u : 0u))
+    if (!su_new(0, news ? 1u + k + (k < 4u ? su_cur(k) : su.now) * 8u : 0u))
         return;
     lcd_fill(0, SU_TITLE, 240, 240 - SU_TITLE, SC_BG);
-    su_bar(SI_ROBOT, "Autoplay", "GLO", SC_STAR);
+    su_bar(SI_ROBOT, "Autoplay", "SEQ", SC_STAR);
     cv_begin(240, 100, SC_BG);
-    su_icon(104, 0, news ? SU_ICON[k] : SI_ROBOT, col, SC_BG);
+    su_icon(104, 0, !news ? SI_ROBOT : k < 4u ? SU_ICON[k] : SI_MOOD + sl_mood(su.now), col, SC_BG);
     cv_text_in(0, 40, 240, &AF_B, news ? NEW[k] : "The band plays", col, SC_BG);
-    su_fit_mid(84, news ? stj_name(k, su_cur(k)) : "by itself", SC_TEXT, SC_BG);
+    su_fit_mid(84, !news ? "by itself" : k < 4u ? stj_name(k, su_cur(k)) : sl_name(su.now), SC_TEXT, SC_BG);
     cv_blit(0, 70);
     cv_begin(240, 24, SC_BG);
     cv_text_in(0, 2, 240, &AF_M, "Touch anything: you play", SC_SOFT, SC_BG);

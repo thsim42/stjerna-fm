@@ -89,5 +89,73 @@ const access = (i, o) => ({ inputs: new Map([["i", i]]), outputs: new Map([["o",
   try { await up.install(new Uint8Array(1024), "FM-1_900"); } catch (e) { code = e.code; }
   ok(code === "again" && Date.now() - t0 < 4000, `Try again ends a silent install at once (${code}, ${Date.now() - t0} ms)`);
 }
+/* an FM-1 under any name: a device that restarts twice, as the real one, and other gear that must not hear a thing */
+class Fake {
+  constructor(names, others = [], outs = names) {
+    this.names = names; this.outs = outs; this.at = 0; this.inputs = new Map(); this.outputs = new Map(); this.heard = 0; this.early = 0; this.clicked = false; this.log = [];
+    others.forEach((n, i) => { this.inputs.set("x" + i, port({ name: n })); this.outputs.set("x" + i, port({ name: n, send: () => { this.heard++; } })); });
+    this.plug();
+  }
+  plug() {
+    const n = this.at, input = port({ name: this.names[n] });
+    const say = (b, ms = 1) => setTimeout(() => input.onmidimessage && input.onmidimessage({ data: [0xF0, ...pack7(b), 0xF7] }), ms);
+    const ask = (addr, len) => { const b = [0, 0x59, 0x30, 0, 0, 0, 0, addr & 255, addr >>> 8 & 255, addr >>> 16 & 255, addr >>> 24, len & 255, len >> 8, 0]; b.push(~b.slice(6).reduce((x, y) => x + y, 0) & 255); say(b); };
+    const id = [0, 0x59, 0x11, 0, 0, 0, ...new TextEncoder().encode(["FM-1_900", "ota-FM-1_1", "FM-1_905"][n])];
+    while (id.length < 34) id.push(0);
+    let asked = 0;
+    const next = () => { this.at++; for (const m of [this.inputs, this.outputs]) { m.get("fm" + n).state = "disconnected"; m.delete("fm" + n); } setTimeout(() => this.plug(), 500); };
+    const output = port({ name: this.outs[n], send: (d) => {
+      if (!this.clicked) this.early++;
+      if (d.length === 10) say(id);
+      else if (d[1] === 0x22) ask(0, 512);
+      else if (++asked < 4) ask(asked * 512, 512);
+      else if (asked === 4) { ask(n ? 0xF0000000 : 0xE0000000, 0); } else next();
+    } });
+    this.inputs.set("fm" + n, input); this.outputs.set("fm" + n, output);
+  }
+}
+const run = async (dev, choose) => {
+  const up = new Updater(dev, (t) => dev.log.push(t)), offered = [];
+  try {
+    await up.meet(choose && (async (names, wrong) => { offered.push(names()); dev.clicked = true; return choose(names(), wrong); }));
+    return { offered, got: await up.install(new Uint8Array(4096), "FM-1_905") };
+  } catch (e) { return { offered, code: e.code }; }
+};
+await Promise.all([
+  (async () => {
+    const d = new Fake(["FM-1", "FM-1", "FM-1"], ["Piano 88"]), r = await run(d, () => null);
+    ok(r.got === "FM-1_905" && !r.offered.length && !d.heard, "an FM-1 with its own name: no question");
+  })(),
+  (async () => {
+    const d = new Fake(["Widget A", "Widget B", "Speaker 7"], ["Piano 88", "Drum pad"]), r = await run(d, () => "Widget A");
+    ok(r.got === "FM-1_905" && r.offered.length === 1 && r.offered[0].join() === "Piano 88,Drum pad,Widget A", `another name at each restart: one click, and it goes all the way (${r.got || r.code})`);
+    ok(!d.heard && !d.early, `  .. nothing sent to the FM-1 before the click, nothing at all to the others (${d.early}, ${d.heard})`);
+  })(),
+  (async () => {
+    const d = new Fake(["MIDIIN2 (Widget)", "MIDIIN3 (Widget)", "MIDIIN2 (Widget)"], ["Piano 88"], ["MIDIOUT2 (Widget)", "MIDIOUT3 (Widget)", "MIDIOUT2 (Widget)"]), r = await run(d, () => "MIDIIN2 (Widget)");
+    ok(r.got === "FM-1_905" && !d.heard && !d.early, `in and out with different names (${r.got || r.code})`);
+  })(),
+  (async () => {
+    const d = new Fake(["Left", "Left", "Left"], ["Piano 88"], ["Right", "Right", "Right"]), r = await run(d, () => "Left");
+    ok(r.got === "FM-1_905" && !d.heard && !d.early, `  .. with nothing alike (${r.got || r.code})`);
+  })(),
+  (async () => {
+    const d = new Fake(["MIDIIN2 (FM-1)", "MIDIIN2 (FM-1)", "MIDIIN2 (FM-1)"], [], ["MIDIOUT2 (FM-1)", "MIDIOUT2 (FM-1)", "MIDIOUT2 (FM-1)"]), r = await run(d, () => null);
+    ok(r.got === "FM-1_905" && !r.offered.length, `an FM-1's name, in and out different: no question (${r.got || r.code})`);
+  })(),
+  (async () => {
+    const d = new Fake(["Widget", "Widget", "Widget"], ["Piano 88"]), wrongs = [];
+    const r = await run(d, (names, wrong) => { wrongs.push(wrong); return wrong ? "Widget" : "Piano 88"; });
+    ok(r.got === "FM-1_905" && wrongs.join() === ",Piano 88", `the wrong one clicked: it says so, and asks again (${r.got || r.code})`);
+  })(),
+  (async () => {
+    const d = new Fake(["Widget", "Widget", "Widget"], ["Piano 88"]), r = await run(d, () => null);
+    ok(r.code === "notfound" && !d.early && !d.heard && d.log.some((t) => /MIDI in: Piano 88, Widget\. MIDI out: Piano 88, Widget/.test(t)), "none of these: 'notfound', nothing sent, every name in the log");
+  })(),
+  (async () => {
+    const d = { inputs: new Map(), outputs: new Map(), log: [] }, r = await run(d, () => "x");
+    ok(r.code === "notfound" && !r.offered.length && d.log.some((t) => /MIDI in: none/.test(t)), "no device at all: no list, 'notfound'");
+  })(),
+]);
 console.log(failed ? `${failed} failed` : "ok: 0 failed");
 process.exit(failed ? 1 : 0);

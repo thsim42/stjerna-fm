@@ -173,7 +173,45 @@ voice("STJ PLUCK",5,[
  op(r=(99,42,30,44),l=(99,58,0,0),ol=88,det=10,kvs=1,rs=2),
  op(r=(99,70,46,50),l=(99,30,0,0),ol=78,fc=5,kvs=5,rs=2),
  op(r=(99,56,40,50),l=(99,30,0,0),ol=80,fc=2,det=5,kvs=2,rs=2),
- op(r=(99,74,50,55),l=(99,20,0,0),ol=74,fc=9,kvs=5,rs=3)],fb=3,lpms=0)]
+ op(r=(99,74,50,55),l=(99,20,0,0),ol=74,fc=9,kvs=5,rs=3)],fb=3,lpms=0),
+# piano (7): a hammered pair, a detuned pair an octave of colour up, a short knock
+voice("STJ PIANO",5,[
+ op(r=(99,42,24,62),l=(99,80,0,0),ol=98,kvs=2,rs=3),
+ op(r=(99,50,30,60),l=(99,68,0,0),ol=80,kvs=5,rs=3,bp=51,rd=22),
+ op(r=(99,44,26,62),l=(99,76,0,0),ol=91,det=9,kvs=2,rs=3),
+ op(r=(99,56,34,60),l=(99,58,0,0),ol=76,fc=3,kvs=5,rs=3,bp=51,rd=24),
+ op(r=(99,60,40,62),l=(99,40,0,0),ol=78,fc=2,det=6,kvs=3,rs=3),
+ op(r=(99,74,50,60),l=(99,20,0,0),ol=72,fc=7,kvs=5,rs=3)],fb=3,lpms=0),
+# trumpet (8): one bright pair with feedback, brightness a moment late, a soft second pair
+voice("STJ TRUMP",5,[
+ op(r=(80,50,40,68),l=(99,94,90,0),ol=98,kvs=2),
+ op(r=(64,52,40,66),l=(99,88,84,0),ol=86,kvs=3,bp=55,rd=20),
+ op(r=(78,50,40,68),l=(99,92,88,0),ol=86,det=9,kvs=1),
+ op(r=(60,50,40,66),l=(99,86,80,0),ol=80,fc=2,kvs=2,bp=55,rd=20),
+ op(ol=0),op(r=(99,60,40,66),l=(99,40,0,0),ol=0)],fb=6,pr=(88,72,99,60),pl=(47,50,50,50),lpms=0),
+# vibraphone (9): pure bars, a short fourth-partial strike, slow tremolo
+voice("STJ VIBES",5,[
+ op(r=(99,38,20,46),l=(99,84,0,0),ol=98,kvs=1,ams=1,rs=1),
+ op(r=(99,60,34,46),l=(99,40,0,0),ol=58,fc=4,kvs=4,rs=2),
+ op(r=(99,52,30,46),l=(99,50,0,0),ol=78,fc=4,kvs=3,rs=2),
+ op(r=(99,70,40,46),l=(99,20,0,0),ol=48,fc=3,kvs=4,rs=2),
+ op(ol=0),op(ol=0)],fb=0,lfs=36,lamd=50,lfw=4,lpms=0),
+# horns (10): dark, slow to open
+voice("STJ HORNS",5,[
+ op(r=(58,40,32,52),l=(99,95,92,0),ol=97,kvs=1),
+ op(r=(44,40,32,52),l=(99,90,84,0),ol=80,kvs=3,bp=51,rd=16),
+ op(r=(56,40,32,52),l=(99,95,92,0),ol=95,det=11,kvs=1),
+ op(r=(42,40,32,52),l=(99,90,84,0),ol=78,kvs=3,bp=51,rd=16),
+ op(r=(54,40,32,52),l=(99,94,90,0),ol=92,fc=0,det=4,kvs=1),
+ op(r=(46,40,32,52),l=(99,88,80,0),ol=78,kvs=2)],fb=3,lpms=0),
+# music box (11): a tine and its two high partials, each struck and gone
+voice("STJ MUSBOX",5,[
+ op(r=(99,44,26,40),l=(99,70,0,0),ol=97,fc=2,kvs=1,rs=2),
+ op(r=(99,66,40,44),l=(99,30,0,0),ol=62,fc=7,kvs=4,rs=2),
+ op(r=(99,54,36,42),l=(99,50,0,0),ol=80,fc=12,det=8,kvs=2,rs=2),
+ op(ol=0),
+ op(r=(99,42,26,40),l=(99,66,0,0),ol=80,fc=4,det=10,kvs=1,rs=2),
+ op(ol=0)],fb=0,lpms=0)]
 
 
 def c_rows(b):

@@ -10,21 +10,33 @@
 static struct {
     uint32_t magic, n;                                   /* .. ; how many places, each sizeof(stj_song_t) */
     stj_song_t s[SV_N];
+    uint8_t mark[STJ_SAVED + SV_N];                      /* the list's marks (stj_list.c): each mood, each place; since 0.5 */
 } sv_bank __attribute__((section(".pool")));
 _Static_assert(sizeof sv_bank <= 0xE00u, "the songs keep clear of the sector's update-record bytes (fm1_flash.h)");
 static stj_song_t sv_clean;                              /* the song as it was started, opened or saved */
-static uint8_t sv_wait;                                  /* 1: still to be written */
+#define SV_OLD (8u + SV_N * sizeof(stj_song_t))          /* a bank of 0.4: no marks */
+enum { SV_PLAIN, SV_STAR, SV_NEVER };                    /* a mark: none, a favourite, never by itself */
+static uint8_t sv_wait;                                  /* still to be written: 1 a song, 2 marks (a moment after the last FX) */
+static uint32_t sv_mark_t;                               /* .. that press */
 static uint32_t sv_stop;                                 /* the music last played */
 #define SV_HEARD (sizeof(stj_song_t) - sizeof sv_clean.name)   /* the bytes that make the sound: all before the name */
 
 /* one short word for every choice, in the order of stj_data.c (tests/stj_ui.c counts them) */
 static const char *const SV_WORD[4] = {
     "Off Big Heavy Garage Punk Gallop Dance Giant Jungle Robot Claps Crooked Stomp Shuffle Drive Party Cellar Surf Groove Moon "
-    "Arena Walk Rocket Machine Quake Slow City Jump Trash Wave Street Orbit",
-    "Off Bass Punk Heavy Deep Jump Walk Dark Gallop Fuzz Monster Boogie Neon Happy Dirty Surf Funk Space Fat Snap Squelch",
+    "Arena Walk Rocket Machine Quake Slow City Jump Trash Wave Street Orbit "
+    "Glitter Factory Salsa Drop Velvet Brushes Pulse Train Loud Coin Huge Ticks Motor Runaway Thunder",
+    "Off Bass Punk Heavy Deep Jump Walk Dark Gallop Fuzz Monster Boogie Neon Happy Dirty Surf Funk Space Fat Snap Squelch "
+    "Disco Rumble Salsa Island Velvet Upright Cloud Boots Loud Pixel Cellos Cradle Motor Runaway Punch",
     "Off Guitar Riff Chug Punk Garage Clean Hits Organ Sky Choir Bent Monster Boogie Neon Party Noise Surf Funk Stars Warm "
-    "Piano Brass Glass Crystal Strings Sunrise",
-    "Off Solo Riff Hook Runs Song Hero Siren Talk Snake Bee Burn Blues Neon Sing Scream Twang Wah UFO Bells"};
+    "Piano Brass Glass Crystal Strings Sunrise "
+    "Disco Stab Salsa Island Velvet Jazz Harp Banjo Loud Pixel Movie Lullaby Motor Buzzsaw Thunder",
+    "Off Solo Riff Hook Runs Song Hero Siren Talk Snake Bee Burn Blues Neon Sing Scream Twang Wah UFO Bells "
+    "Glitter Acid Trumpet Island Velvet Vibes Voice Steel Shout Pixel Horns Chimes Motor Sneer Wild"};
+
+/* .. and for every mood; no word is longer than 7 letters: three of them and a number fit a name */
+static const char SV_MOOD[] = "Rock Dark Fast Weird Heavy Blues Night Party Garage Surf Funk Space Mirror House Salsa Hammock Velvet Smoky "
+    "Cloud Dusty Kids Score Screen Sleepy Full Brakes Thunder";
 
 /* the song as it is now; a choice that waits for the beat counts */
 static void sv_take(stj_song_t *r)
@@ -35,7 +47,7 @@ static void sv_take(stj_song_t *r)
     r->used = 1;
     r->mood = stj.mood;
     r->band = stj_space_set.band;
-    r->free = stj_rq.free;
+    r->free = (uint8_t)(stj_rq.free | (stj.home != STJ_MOOD[stj.mood].home ? (stj.home + 1u) << 1 : 0u));
     r->bpm = (uint8_t)song.g[G_BPM];
     for (k = 0; k < 4u; k++) {
         uint32_t c = stj_rq.pick[k] < STJ_COUNT[k] ? stj_rq.pick[k] : stj.cur[k];
@@ -47,7 +59,7 @@ static void sv_take(stj_song_t *r)
         r->space[k] = stj_space_set.part[k];
         r->arp[k] = stj_rq.arp[k];
         r->speed[k] = stj_rq.speed[k];
-        r->lit[k] = !k || wait || stj_kb[k].lit == stj_kb[k].own ? STJ_AS_MADE : stj_kb[k].lit;
+        r->lit[k] = !k || wait ? STJ_AS_MADE : stj_keep(k);
         if (!k && !wait) {
             memcpy(r->on, stj_bt.on, sizeof r->on);
             memcpy(r->off, stj_bt.off, sizeof r->off);
@@ -113,10 +125,7 @@ static void sv_name(stj_song_t *r, uint32_t slot)
     const stj_mood_t *m = &STJ_MOOD[r->mood];
     uint32_t k, i, j, n, len = 0;
     sv_far[0] = sv_far[1] = 0;
-    if (r->mood)
-        str_cpy(sv_w[0], m->name, sizeof sv_w[0]);
-    else
-        str_cpy(sv_w[0], "Rock", sizeof sv_w[0]);              /* (Big Rock: one word) */
+    sv_word(sv_w[0], SV_MOOD, r->mood);
     for (i = 0; i < 4u; i++) {
         int32_t d;
         k = 3u - i;                                      /* (alike: the lead is heard first) */
@@ -124,7 +133,7 @@ static void sv_name(stj_song_t *r, uint32_t slot)
             sv_try(64, "Stairs", 0);
         if (r->pick[k] != m->pick[k])
             sv_try(r->pick[k] == STJ_ARP_PICK ? 40 : k == 1u || !k ? 50 : 56, SV_WORD[k], r->pick[k] == STJ_ARP_PICK ? r->real[k] : r->pick[k]);
-        if (r->lit[k] != STJ_AS_MADE)
+        if (r->lit[k] != STJ_AS_MADE && r->pick[k] != STJ_ARP_PICK)
             sv_try(58, OWN[k], 0);
         d = (int32_t)r->vol[k] - (int32_t)STJ_VOL_DEF;
         if (d > 0)
@@ -197,7 +206,7 @@ static int sv_good(stj_song_t *r)                        /* every value where it
         r->speed[k] = (uint8_t)(r->speed[k] % 3u);
     }
     r->band = r->band > STJ_SPACE_MAX ? STJ_SPACE_DEF : r->band;
-    r->free = r->free != 0u;
+    r->free = r->free >> 1 > 12u ? r->free & 1u : r->free;
     r->bpm = (uint8_t)clamp(r->bpm, 60, 200);
     r->name[sizeof r->name - 1u] = 0;
     return 1;
@@ -211,13 +220,16 @@ static void sv_boot(void)
     if (flash_ok)
         n = st_load(OBJ_SONGS, &sv_bank, sizeof sv_bank);
 #endif
-    if (n != (int)sizeof sv_bank || sv_bank.magic != SV_MAGIC || sv_bank.n != SV_N)
+    if ((n != (int)sizeof sv_bank && n != (int)SV_OLD) || sv_bank.magic != SV_MAGIC || sv_bank.n != SV_N)
         memset(&sv_bank, 0, sizeof sv_bank);
     sv_bank.magic = SV_MAGIC;
     sv_bank.n = SV_N;
     for (i = 0; i < SV_N; i++)
         if (!sv_good(&sv_bank.s[i]))
             memset(&sv_bank.s[i], 0, sizeof sv_bank.s[i]);
+    for (i = 0; i < sizeof sv_bank.mark; i++)
+        if (sv_bank.mark[i] > SV_NEVER || (i >= STJ_SAVED && !sv_bank.s[i - STJ_SAVED].used))
+            sv_bank.mark[i] = SV_PLAIN;
     sv_mark();
 }
 static uint32_t sv_used(void)
@@ -248,26 +260,41 @@ static void sv_save(uint32_t slot)
     sv_take(&r);
     sv_name(&r, slot);
     sv_bank.s[slot] = r;
+    sv_bank.mark[STJ_SAVED + slot] = SV_PLAIN;           /* (another song's mark) */
     sv_clean = r;
-    sv_wait = 1;
+    sv_wait |= 1;
+}
+static void sv_load(uint32_t slot)                       /* ready for the player */
+{
+    fm1_irq_off();
+    stj_in = sv_bank.s[slot % SV_N];
+    fm1_irq_on();
+    sv_clean = stj_in;
 }
 static void sv_open(uint32_t slot)                       /* stopped: the song is there, and starts */
 {
-    stj_in = sv_bank.s[slot];
-    sv_clean = stj_in;
+    sv_load(slot);
     stj_rq.open = 1;
     stj_rq.play = 1;
 }
+static uint32_t sv_sign(uint32_t v)                      /* FX in the list: song v's next mark */
+{
+    sv_bank.mark[v] = (uint8_t)((sv_bank.mark[v] + 1u) % 3u);
+    sv_wait |= 2;
+    sv_mark_t = fm1_ms;
+    return sv_bank.mark[v];
+}
 /* once a round: what waits is written when the music has stopped and the last notes are gone (2 s at most).
- * 1 written, -1 that failed (the songs stay in RAM), 0 nothing to do */
+ * 1 a song is written, -1 that failed (the songs stay in RAM), 0 nothing to say */
 static int sv_poll(void)
 {
     uint32_t k, i, busy = 0;
+    int song_too = sv_wait & 1;
     if (song.playing || stj_rq.play || stj_rq.open) {
         sv_stop = fm1_ms;
         return 0;
     }
-    if (!sv_wait)
+    if (!sv_wait || (sv_wait == 2u && fm1_ms - sv_mark_t < 2500u))   /* (not at every press of FX) */
         return 0;
     for (k = 0; k < NTRK; k++)
         for (i = 0; i < NVOICE; i++)
@@ -279,7 +306,7 @@ static int sv_poll(void)
     if (flash_ok) {
         lcd_sync();
         if (!st_save(OBJ_SONGS, &sv_bank, sizeof sv_bank))
-            return 1;
+            return song_too;
     }
 #endif
     return -1;

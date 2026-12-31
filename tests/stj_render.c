@@ -90,6 +90,8 @@ static int word(const char *w)
     else if (!strcmp(w, "home")) { stj_rq.home = 1; run(1); }
     else if (!strcmp(w, "fill")) stj_rq.act |= STJ_FILL_B;
     else if (!strcmp(w, "tape")) stj_rq.act |= STJ_TAPE_B;
+    else if (!strncmp(w, "wob=", 4)) stj_rq.wob = (uint8_t)v;
+    else if (!strncmp(w, "ms=", 3)) run((uint32_t)v * FS / 1000u / CTL);
     else if (!strcmp(w, "stut")) stj_rq.act |= STJ_STUT_B;
     else if (!strncmp(w, "lift=", 5)) stj_rq.lift = (uint8_t)v;
     else if (!strncmp(w, "vol=", 4)) stj_mix_set[(w[4] - '0') & 3].vol = (uint8_t)atoi(w + 5);
@@ -106,7 +108,7 @@ static int word(const char *w)
     else if (!strncmp(w, "space=", 6)) stj_space_set.part[(w[6] - '0') & 3] = (uint8_t)atoi(w + 7);
     else if (!strncmp(w, "key=", 4)) {
         for (e = w + 3; e && *e; e = strchr(e + 1, ',')) { fm1_in.notes = 1u << (atoi(e + 1) % 27); run(6); fm1_in.notes = 0; run(6); }
-    } else if (!strncmp(w, "surprise=", 9)) stj_surprise((uint32_t)v);
+    } else if (!strncmp(w, "surprise=", 9)) stj_surprise((uint32_t)v % STJ_NMOOD, (uint32_t)v);
     else if (!strcmp(w, "end")) stj_rq.act |= STJ_END_B;
     else if (!strncmp(w, "keys=", 5)) fm1_in.notes = (uint32_t)v;
     else if (!strncmp(w, "bpm=", 4)) song.g[G_BPM] = (int16_t)v;
@@ -128,9 +130,9 @@ static int in_harmony(int32_t q, uint32_t k)
 {
     const stj_mood_t *m = &STJ_MOOD[stj.mood];
     const stj_chord_t *h = stj_chord();
-    int32_t d = ((q - stj.up - m->home * 2) % 24 + 24) % 24, c = ((d - h->root) % 24 + 24) % 24;
+    int32_t d = ((q - stj.up - stj.home * 2) % 24 + 24) % 24, c = ((d - h->root) % 24 + 24) % 24;
     uint32_t i;
-    if (c == 0 || c == h->third || c == h->fifth) return 1;
+    if (c == 0 || c == h->third || c == h->fifth || (h->sev && c == h->sev)) return 1;
     for (i = 0; k == 3u && i < m->nrung; i++) if (m->rung[i] == d) return 1;
     return 0;
 }
@@ -153,10 +155,11 @@ static uint32_t four(uint32_t k, uint32_t *n, int *wrong)
     }
     return m;
 }
-static void keys(void)                             /* the light-up keys, the training wheels, the stairs */
+static void keys(int of)                           /* the light-up keys, the training wheels, the stairs; of the moods with m % 4 == of, -1 all */
 {
+#define MOODS (m = 0; m < STJ_NMOOD; m++) if (of < 0 || m % 4u == (uint32_t)of)
     uint32_t m, k, i, key, n0, n1, all = 0, heard = 0;
-    for (m = 0; m < STJ_NMOOD; m++) for (k = 1; k < 4; k++) for (i = 1; i < STJ_REAL[k]; i++) {
+    for MOODS for (k = 1; k < 4; k++) for (i = 1; i < STJ_REAL[k]; i++) {
         uint32_t own, was, now, add = 0, j;
         int wrong = 0;
         boot(); stj_rq.mood = (uint8_t)m; run(1);
@@ -184,9 +187,9 @@ static void keys(void)                             /* the light-up keys, the tra
         ok(!n1, "no key lit, still a note: knob %u choice %u mood %u", k, i, m);
     }
     printf("keys: %u of %u added notes heard within four bars\n", heard, all);
-    ok(heard * 100u >= all * 97u, "added notes are lost: %u of %u%.0u", heard, all, 0);
+    ok(heard * 100u >= all * (of < 0 ? 97u : 95u), "added notes are lost: %u of %u%.0u", heard, all, 0);
     /* the wheels: an unfit key lights a fit neighbour; off: the very key; on again: it moves */
-    for (m = 0; m < STJ_NMOOD; m++) for (key = 0; key < 27; key++) {
+    for MOODS for (key = 0; key < 27; key++) {
         uint32_t b;
         boot(); stj_rq.mood = (uint8_t)m; stj_rq.part = 3; run(8);
         b = stj_kb[3].lit; tap(key);
@@ -195,14 +198,13 @@ static void keys(void)                             /* the light-up keys, the tra
         stj_mood(m); stj_rq.free = 1; run(8);
         b = stj_kb[3].lit; tap(key);
         ok((stj_kb[3].lit ^ b) == 1u << key, "free: key %u mood %u%.0u", key, m, 0);
-        fm1_in.notes = 1u << ((key + 1u) % 27u); run(8);
-        if (stj_kb[3].lit >> ((key + 1u) % 27u) & 1u) ok(stj.n[3] == 1 && (stj.note[3][0] - 53u - (key + 1u) % 27u) % 12u == 0, "free: key %u mood %u sounds %u", (key + 1u) % 27u, m, stj.note[3][0]);
-        fm1_in.notes = 0; run(8); ok(!stj.n[3], "key %u hangs%.0u%.0u", key, 0, 0);
+        for (i = 0; i < 27; i++) if (stj_kb[3].lit >> i & 1u) ok((stj_key_pitch(3, i, stj_chord()) / 2 - 53 - (int32_t)i) % 12 == 0, "free: key %u mood %u sounds %u", i, m, (uint32_t)stj_key_pitch(3, i, stj_chord()));
+        ok(!stj.n[3], "stopped: key %u sounds%.0u%.0u", key, 0, 0);
         stj_rq.free = 0; run(8);
         for (i = 0; i < 27; i++) if (stj_kb[3].lit >> i & 1u) ok(stj_fits(3, i), "wheels on: key %u mood %u leaves %u", key, m, i);
     }
     /* every key sounds where it lies, under the part's lowest note too, and all basses can be heard down there */
-    for (m = 0; m < STJ_NMOOD; m++) for (k = 1; k < 4; k++) for (i = 1; i < STJ_REAL[k]; i++) {
+    for MOODS for (k = 1; k < 4; k++) for (i = 1; i < STJ_REAL[k]; i++) {
         boot(); stj_rq.mood = (uint8_t)m; run(1); stj_rq.pick[k] = (uint8_t)i; stj_rq.part = (uint8_t)k; run(8);
         stj.free = 1;
         for (key = 0; key < 27; key++) {
@@ -219,7 +221,7 @@ static void keys(void)                             /* the light-up keys, the tra
         }
     }
     /* the stairs: 4, 8 .. 32 notes in a bar, never two at once */
-    for (m = 0; m < STJ_NMOOD; m++) for (k = 2; k < 4; k++) for (i = 0; i < 3; i++) {
+    for MOODS for (k = 2; k < 4; k++) for (i = 0; i < 3; i++) {
         uint32_t c = 0, was = 0, two = 0, bar;
         boot(); stj_rq.mood = (uint8_t)m; stj_rq.pick[k] = STJ_REAL[k]; stj_rq.speed[k] = (uint8_t)i; stj_rq.play = 1; steps(16);
         for (bar = stj.bar; stj.bar == bar;) { uint32_t on = stj.n[k] ? 1u + stj.note[k][0] : 0; c += on && on != was; two += stj.n[k] > 1; was = on; run(1); }
@@ -235,14 +237,30 @@ static void keys(void)                             /* the light-up keys, the tra
             ok(seen == (1u << n0) - 1u, "stairs %u over %u notes: %x", m, n0, seen);
         }
     }
-    for (m = 0; m < STJ_NMOOD; m++) for (k = 2; k < 4; k++) for (i = 0; i < 3; i++) {
+    for MOODS for (k = 2; k < 4; k++) for (i = 0; i < 3; i++) {
         int wrong = 0;
         boot(); stj_rq.mood = (uint8_t)m; stj_rq.part = (uint8_t)k; run(8);
         key = stj.snd[k]; stj_rq.pick[k] = STJ_REAL[k]; stj_rq.speed[k] = (uint8_t)i; stj_rq.arp[k] = m % ARP_N; stj_rq.play = 1; run(8);
         ok(stj.snd[k] == key, "the stairs change the sound: knob %u mood %u%.0u", k, m, 0);
         four(k, &n0, &wrong); ok(n0 >= 60 && !wrong, "stairs: knob %u mood %u: %u notes", k, m, n0);
-        tap(4); tap(9); tap(13);
-        ok(stj_count(stj_kb[k].lit) == 3, "stairs: keys %x%.0u%.0u", stj_kb[k].lit, 0, 0);
+        {   /* the notes that played before are the stairs; a key adds one, a lit one goes, the others stay */
+            uint32_t was = stj_kb[k].lit, x, bar, moved = 0, lost = 0;
+            ok(stj_count(was) >= 2, "stairs: knob %u mood %u begin with %x", k, m, was);
+            for (x = 0; !(was >> x & 1u); x++) ;
+            tap(x); ok(stj_kb[k].lit == (was & ~(1u << x)), "stairs: key %u does not go out, knob %u mood %u", x, k, m);
+            was = stj_kb[k].lit; tap(x); ok((stj_kb[k].lit & was) == was && stj_count(stj_kb[k].lit) == stj_count(was) + 1u, "stairs: key %u does not come, knob %u mood %u", x, k, m);
+            for (bar = 0; bar < 4; bar++) {            /* with the wheels on every light fits the chord or the ladder */
+                do steps(1); while (stj.step != 1);
+                for (x = 0; x < 27; x++) if (stj_kb[k].lit >> x & 1u) moved += !stj_rung_key(x) && !(stj_chord_keys(stj_chord()) >> x & 1u);
+                lost += stj_count(stj_kb[k].lit) + 2u < stj_count(was);
+            }
+            ok(!moved && !lost, "stairs: knob %u mood %u: a light that does not fit (%u)", k, m, moved);
+            stj_rq.free = 1; run(4);                   /* OCT-: the very key, and it stays there */
+            for (x = 0; stj_kb[k].lit >> x & 1u; x++) ;
+            tap(x);
+            for (bar = 0; bar < 4; bar++) { do steps(1); while (stj.step != 1); ok(stj_kb[k].lit >> x & 1u, "stairs, wheels off: key %u of knob %u moves, mood %u", x, k, m); }
+            stj_rq.free = 0; run(4);
+        }
         key = four(k, &n0, &wrong); ok(!wrong && stj_count(key) >= 2, "stairs on keys: knob %u mood %u: %x", k, m, key);
     }
 }
@@ -288,7 +306,7 @@ static int check(int part)                        /* -1 all */
     if (part != 4) printf("parts alone: %.1f .. %.1f dB\n", lo, hi);
     if (part >= 0 && part < 4) return bad != 0;
     if (part == 5) goto five;
-    if (part == 6) { keys(); return bad != 0; }
+    if (part >= 6) { keys(part - 6); return bad != 0; }
     if (getenv("LEVELS")) for (i = 1; i < STJ_COUNT[0]; i++) {
         boot(); for (j = 0; j < 4; j++) stj_rq.pick[j] = j ? 0 : (uint8_t)i;
         run(8); reset_meters(); stj_rq.play = 1; steps(64);
@@ -317,7 +335,7 @@ static int check(int part)                        /* -1 all */
             if (r % 211u == 0) stj_rq.autop ^= 1u;
             if (r % 301u == 0) stj_rq.home = 1;
             steps(1);
-            if (vmax > NVOICE && getenv("LEVELS")) { printf("%u voices: step %u, wind %u tape %u end %u guest %u heard %u\n", vmax, s, stj.wind, stj.tape, stj.end, stj.guest, stj.heard); }
+            if (vmax > NVOICE && getenv("LEVELS")) { printf("%u voices: step %u, wind %u tape %u end %u guest %u\n", vmax, s, stj.wind, stj.tape, stj.end, stj.guest); }
             worst = vmax > worst ? vmax : worst; vmax = 0;
         }
         ok(worst <= NVOICE, "%u voices (%u %u)", worst, 0, 0);
@@ -371,12 +389,12 @@ static int check(int part)                        /* -1 all */
 five:;
     uint32_t fresh[4] = {0};
     for (m = 0; m < 6000u; m++) {                      /* the random start: every part one that suits, or a new sound */
-        stj_surprise(m * 2654435761u);
+        stj_surprise(m % STJ_NMOOD, m * 2654435761u >> 3);
         for (k = 0; k < 4; k++) {
             const stj_mood_t *d = &STJ_MOOD[stj.mood];
             uint32_t c = stj.cur[k];
             int nw = c - STJ_NEW[k][0] < STJ_NEW[k][1];
-            fresh[k] += nw;
+            fresh[k] += nw && c != d->suits[k][0] && c != d->suits[k][1] && c != d->suits[k][2];   /* (some of them suit a mood) */
             ok(c && (nw || (!k && (c == STJ_MORE[stj.mood][0] || c == STJ_MORE[stj.mood][1] || c == STJ_MORE[stj.mood][2])) || c == d->pick[k] || c == d->suits[k][0] || c == d->suits[k][1] || c == d->suits[k][2]), "start %u knob %u choice %u", m, k, c);
         }
     }
@@ -419,6 +437,24 @@ five:;
         ok(n > 45 && news > 2, "autoplay: %u changes, %u new sounds%.0u", n, news, 0);
         stj_rq.autop = 0; steps(16 * 20); for (k = 0; k < 4; k++) ok(stj.cur[k] == was[k], "autoplay goes on %u%.0u%.0u", k, 0, 0);
     }
+    {   /* .. it slips into another song: the tempo on its way over four bars, then the song, in the key that plays */
+        uint32_t n, key;
+        boot(); stj_rq.mood = 9; stj_rq.play = 1; run(1); stj_rq.autop = 1; key = stj.home;
+        for (n = 0; n < STJ_NMOOD; n++) {
+            uint32_t bpm = (uint32_t)song.g[G_BPM], last = bpm, t = 0, wrong = 0, notes = 0, far = 0;
+            stj_rq.next = (uint8_t)n; stj.autot = STJ_SONG_S * FS;
+            while (stj_rq.next != STJ_NONE && t++ < 16 * 12) { steps(1); far += stj_rq.next != STJ_NONE && abs((int)song.g[G_BPM] - (int)last) > 1 + abs((int)STJ_MOOD[n].bpm - (int)bpm) / 32; last = (uint32_t)song.g[G_BPM]; }
+            ok(stj.mood == n && song.g[G_BPM] == STJ_MOOD[n].bpm && !(stj.bar & 3u) && !stj.step && t >= 64 && t <= 129, "the next song %u after %u steps, mood %u", n, t, stj.mood);
+            ok(!far && stj.home == key, "the next song %u: tempo jumps %u, key %u", n, far, stj.home);
+            for (s = 0; s < 64; s++) {
+                for (k = 1; k < 4; k++) for (j = 0; j < stj.n[k]; j++) { uint32_t c = stj_at(k, stj.bar, stj.step); notes++;
+                    wrong += stj.left[k] && !in_harmony((int32_t)stj.note[k][j] * 2 + (stj_quarter(&trk[k], stj.note[k][j]) != 0), k) && c != '-' && c != '6' && c != '7'; }
+                steps(1);
+            }
+            ok(notes > 20 && !wrong, "the next song %u in another key: %u notes, %u wrong", n, notes, wrong);
+        }
+        stj_rq.home = 1; run(1); ok(stj.home == STJ_MOOD[stj.mood].home, "HOME: the song's own key %u%u%u", 0, 0, 0);
+    }
     {   /* a new instrument starts with its own sound; the others, its volume and its room stay */
         boot(); for (k = 0; k < 4; k++) { stj_mix_set[k].tone = 9; stj_mix_set[k].vol = 7; stj_space_set.part[k] = 8; }
         stj_rq.pick[2] = 5; run(1);
@@ -430,7 +466,7 @@ rest:
     boot(); stj_rq.play = 1; steps(16);
     stj_rq.act = STJ_END_B; steps(4); ok(stj.end == 1 && stj.fill, "end %u%u%u", 0, 0, 0);
     steps(40); ok(!song.playing, "end does not stop %u%u%u", 0, 0, 0);
-    if (part < 0) keys();
+    if (part < 0) keys(-1);
     /* MIDI IN: the pattern rests, comes back */
     boot(); stj_rq.play = 1; steps(20); midi_in_q[mi_w % MQ] = 0x9u | 0x90u << 8 | 60u << 16 | 100u << 24; mi_w++; run(4);
     ok(stj.guest && trk[3].v[0].gate, "guest %u%u%u", 0, 0, 0);
