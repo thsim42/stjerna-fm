@@ -15,9 +15,9 @@ typedef struct {
 #define SH_K14 (SH_E(EN_K1) | SH_E(EN_K2) | SH_E(EN_K3) | SH_E(EN_K4))
 #define SU_PAGES 6u
 #define SU_PAGE 5000u
-enum { H_BAND, H_BEAT = SU_PAGES, H_BASS, H_CHORD, H_LEAD, H_MOOD, H_TEMPO, H_VOL, H_ARP, H_SOUND, H_ROOM, H_CLEAR,
-       H_SAVE, H_REPLACE, H_OPEN, H_LOSE, H_EDIT, H_AUTO, H_N };
-static const su_help_t SU_HELP[H_N] = {
+enum { HP_BAND, HP_BEAT = SU_PAGES, HP_BASS, HP_CHORD, HP_LEAD, HP_MOOD, HP_TEMPO, HP_VOL, HP_ARP, HP_SOUND, HP_ROOM, HP_CLEAR,
+       HP_SAVE, HP_REPLACE, HP_OPEN, HP_LOSE, HP_EDIT, HP_AUTO, HP_N };
+static const su_help_t SU_HELP[HP_N] = {
     /* the main screen's pages */
     {"Your band", SI_CHORD, SH_K14 | SH_B(B_HOME), {{0, 0}, {"KNOB 1 2 3 4", "Turn: change the band"}, {"HOME + KNOB 1 2 3 4", "Hold and turn: the sound"}}},
     {"Play", SI_STAR, SH_B(B_PLAY) | SH_B(B_HOME), {{"PLAY", "Start. Again: big ending"}, {"PLAY, hold it when stopped", "Open a saved song"}, {"HOME, two times", "Everything as new"}}},
@@ -47,11 +47,11 @@ static const su_help_t SU_HELP[H_N] = {
 static uint32_t su_help_of(void)                         /* the help of the screen he is on */
 {
     static const uint8_t OF[SUM_NONE + 1] = {
-        [SUM_BEAT] = H_BEAT, [SUM_BASS] = H_BASS, [SUM_CHORD] = H_CHORD, [SUM_LEAD] = H_LEAD, [SUM_MOOD] = H_MOOD,
-        [SUM_TEMPO] = H_TEMPO, [SUM_VOL] = H_VOL, [SUM_ARP] = H_ARP, [SUM_SOUND] = H_SOUND, [SUM_ROOM] = H_ROOM,
-        [SUM_CLEAR] = H_CLEAR, [SUM_SAVE] = H_SAVE, [SUM_REPLACE] = H_REPLACE, [SUM_OPEN] = H_OPEN, [SUM_LOSE] = H_LOSE,
-        [SUM_EDIT] = H_EDIT, [SUM_AUTO] = H_AUTO};       /* (the others: the main screen's) */
-    return stj_rq.autop ? H_AUTO : OF[su.open];
+        [SUM_BEAT] = HP_BEAT, [SUM_BASS] = HP_BASS, [SUM_CHORD] = HP_CHORD, [SUM_LEAD] = HP_LEAD, [SUM_MOOD] = HP_MOOD,
+        [SUM_TEMPO] = HP_TEMPO, [SUM_VOL] = HP_VOL, [SUM_ARP] = HP_ARP, [SUM_SOUND] = HP_SOUND, [SUM_ROOM] = HP_ROOM,
+        [SUM_CLEAR] = HP_CLEAR, [SUM_SAVE] = HP_SAVE, [SUM_REPLACE] = HP_REPLACE, [SUM_OPEN] = HP_OPEN, [SUM_LOSE] = HP_LOSE,
+        [SUM_EDIT] = HP_EDIT, [SUM_AUTO] = HP_AUTO};       /* (the others: the main screen's) */
+    return stj_rq.autop ? HP_AUTO : OF[su.open];
 }
 
 /* the FM-1 from above, 240 x 80: what is lit is what to touch */
@@ -89,13 +89,13 @@ static void su_fm1(uint32_t h)
 static void su_help(void)
 {
     uint32_t h = su_help_of(), i, k;
-    if (h == H_BAND)
+    if (h == HP_BAND)
         h = (fm1_ms - su.help_t) / SU_PAGE % SU_PAGES;
     if (!su_new(0, h))
         return;
     {
         const su_help_t *d = &SU_HELP[h];
-        uint16_t col = h >= H_BEAT && h <= H_LEAD ? SU_COL[h - H_BEAT] : SC_STAR;
+        uint16_t col = h >= HP_BEAT && h <= HP_LEAD ? SU_COL[h - HP_BEAT] : SC_STAR;
         cv_begin(240, 36, SC_BG);
         su_icon(8, 2, d->icon, col, SC_BG);
         cv_text(48, 4, &AF_B, d->name, col);
@@ -108,7 +108,7 @@ static void su_help(void)
             if (d->line[i][0]) {
                 cv_text(12, y, &AF_S, d->line[i][0], col);
                 cv_text(12, y + 14, &AF_M, d->line[i][1], SC_TEXT);
-            } else if (h == H_BAND)                      /* the four knobs, the four parts */
+            } else if (h == HP_BAND)                      /* the four knobs, the four parts */
                 for (k = 0; k < 4u; k++) {
                     int32_t x = 2 + (int32_t)k * 59;
                     su_icon(x + 13, -1, SU_ICON[k], SU_COL[k], SC_BG);

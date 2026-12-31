@@ -614,7 +614,7 @@ int main(int argc, char **argv)
         if (i == SUM_SAVED || i == SUM_HOLD || i == SUM_DESK || i == SUM_STAR || i == SUM_ABOUT || i == SUM_AUTO) continue;
         su.open = (uint8_t)i; su.help = 1; su.force = 1; stj_draw(0);
         snprintf(n, sizeof n, "39-help-%02u", i); shot(n);
-        check("help for it", su_help_of() != H_BAND);
+        check("help for it", su_help_of() != HP_BAND);
     }
     su.help = 0; su.open = SUM_NONE;
 
