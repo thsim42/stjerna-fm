@@ -646,6 +646,19 @@ int main(int argc, char **argv)
         ms(3000);
         for (i = 0, k = 1; i < SV_N * SV_N; i++) k &= i / SV_N == i % SV_N || strcmp(sv_bank.s[i / SV_N].name, sv_bank.s[i % SV_N].name);
         check("twenty songs, twenty names", sv_used() == SV_N && k);
+        {   /* the start with saved songs; a song in another key than its mood's (autoplay) keeps it */
+            uint32_t mine = 0, bad0 = bad, home; stj_song_t now0;
+            for (i = 0; i < 60u; i++) {
+                stj_begin(i * 2654435761u ^ i << 9); ms(60);
+                if (su.now >= STJ_SAVED) { mine++; sv_take(&now0); if (memcmp(&now0, &sv_bank.s[su.now - STJ_SAVED], SV_HEARD) || song.playing) bad++; }
+                if (sv_unsaved()) bad++;
+            }
+            check("the start: a saved song too, as it was saved, nothing to lose", mine > 5u && mine < 55u && bad == bad0);
+            stj_mood(7); home = (STJ_MOOD[7].home + 5u) % 12u; stj.home = (uint8_t)home; ms(20); sv_save(4); stj_mood(3); ms(20);
+            sv_open(4); ms(60); sv_take(&now0);
+            check("a song in another key comes back in it", stj.home == home && !memcmp(&now0, &sv_bank.s[4], SV_HEARD));
+            stj_rq.play = 2; ms(50); su.now = su.song = STJ_SAVED + 4u; ms(3000);
+        }
         press(B_SAVE);
         check("all places full: the first one", su.open == SUM_SAVE && su.sel == 0);
         for (i = 0; i <= SV_N; i++) turn(EN_SELECT, 1);
