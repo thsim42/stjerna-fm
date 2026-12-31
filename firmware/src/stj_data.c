@@ -36,8 +36,9 @@ typedef struct {
 } stj_snd_t;
 
 typedef struct { const char *name; uint8_t kit; int8_t tune, tone, decay, snap; uint8_t lvl; const char *lane[4]; } stj_beat_t;
-/* lo: the octave a triad is folded into starts at this MIDI note, 0 = as the guitars (52, single notes 45) */
-typedef struct { const char *name; uint8_t snd, gate, shape; const char *pat; uint8_t lo; } stj_part_t;   /* gate: % of the last step */
+/* pat2: a lead's answer: it plays pat for four bars, then pat2 for four, and so on (it does not begin with '-')
+ * lo: the octave a triad is folded into starts at this MIDI note, 0 = as the guitars (52, single notes 45) */
+typedef struct { const char *name; uint8_t snd, gate, shape; const char *pat; uint8_t lo; const char *pat2; } stj_part_t;   /* gate: % of the last step */
 
 enum { SN_ROCKBASS, SN_PUNKBASS, SN_DEEPBASS, SN_DARKBASS, SN_FUZZBASS,
        SN_DOOMBASS, SN_ROUNDBASS, SN_NEONBASS, SN_FUNKBASS, SN_SPACEBASS,
@@ -115,6 +116,7 @@ static const stj_snd_t STJ_SND[SN_N] = {
 
 /* ------------------------------------------------------------- beats --- */
 /* KIT values: eng_drum.c DK_* (0 STD, 4 .. 8 the model kits, 9 DEEP, 10 TIGHT) */
+/* (saved songs keep a choice by its number, here and for bass, chords, lead and moods: new ones only at the end) */
 static const stj_beat_t STJ_BEAT[] = {
     {"Off", 0, 64, 70, 64, 64, 67, {"................", "................", "................", "................"}},
     {"Big beat", 0, 58, 74, 72, 84, 84,
@@ -166,6 +168,43 @@ static const stj_beat_t STJ_BEAT[] = {
     {"Moon walk", 4, 50, 58, 100, 50, 84,
      {"X.........x.....X.....x.........", "................................",
       "....g.......g.......g.......g.g.", "......r.....m.......r...l....b.."}},
+    /* 0.4: one more for each mood, in their order */
+    {"Arena beat", 0, 56, 76, 76, 88, 85,
+     {"X.......X.x.....X.......X.x...x.", "....X.......X.......X.......X...",
+      "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.o.", "....c.......c.......c.......c..."}},
+    {"Night walk", 4, 56, 64, 72, 62, 83,
+     {"X.......x.X.....X.......x.X...x.", "....X.......X.......X.......X..g",
+      "..x...x...x...x...x...x...x...x.", "......r.......r.......r.....r..."}},
+    {"Rocket", 10, 66, 80, 54, 88, 82,
+     {"X.x...x.X.x...x.X.x...x.X.x.x.x.", "....X.......X.......X.......X.XX",
+      "X...x...X...x...X...x...X...x...", "................................"}},
+    {"Odd machine", 4, 62, 78, 58, 74, 82,
+     {"X.....X...X.....X..X......X..x..", "....X......X........X......X..X.",
+      "x.x.xx.x.x.xx.x.x.x.xx.x.x.xx.xx", "..b.......b.......b.....b......."}},
+    {"Earthquake", 0, 46, 70, 98, 94, 87,
+     {"X.x.......x.....X.x.....X.....x.", "........X...............X.......",
+      "x...x...x...x...x...x...x...x...", "............l.................ll"}},
+    {"Slow shuffle", 10, 58, 70, 66, 72, 84,
+     {"X.......X.....x.X.......X.......", "....X.......X.......X.......X.g.",
+      "X...X.x.X...X.x.X...X.x.X...X.x.", "......r.......r.......r.......r."}},
+    {"City lights", 4, 60, 80, 70, 72, 84,
+     {"X...X...X...X...X...X...X...X...", "....X.......X.......X.......X...",
+      "..o...o...o...o...o...o...o...o.", "..........c...............c.c..."}},
+    {"Big party", 8, 60, 76, 68, 78, 85,
+     {"X..x..X...X.x...X..x..X...X.x.x.", "....X.......X.......X.......X.X.",
+      "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.o.", "....c..c....c.......c..c....c.c."}},
+    {"Trash cans", 0, 68, 86, 60, 96, 84,
+     {"X.x.X.x...x.X...X.x.X.x...x.X.x.", "....X..X....X.......X..X....X.X.",
+      "X...X...X...X...X...X...X...X...", "l.l...l.l.l...l.l.l...l.l.l.m.h."}},
+    {"Big wave", 10, 62, 78, 64, 78, 85,
+     {"X...x.X.x...x.X.X...x.X.x...x.X.", "....X..X....X.......X..X....X.XX",
+      "X...X...X...X...X...X...X...X...", "................................"}},
+    {"Street funk", 10, 58, 74, 54, 82, 84,
+     {"X.x....x..X.....X.x....x..X..x..", "....X..g.g..X..g....X..g.g..X...",
+      "x.x.x.x.x.x.x.o.x.x.x.x.x.xxx.o.", "................................"}},
+    {"Satellite", 4, 52, 60, 100, 52, 84,
+     {"X...............X.....x.........", "........................x.......",
+      "......g.......g.......g.....g.g.", "....r.....b.........r.......m..."}},
 };
 
 /* -------------------------------------------------------------- bass --- */
@@ -226,26 +265,45 @@ static const stj_part_t STJ_CHORD[] = {
 
 /* -------------------------------------------------------------- lead --- */
 static const stj_part_t STJ_LEAD[] = {
-    {"Off", SN_SOLO, 80, 0, "................"},
-    {"Guitar solo", SN_SOLO, 92, 0, "f---e-d-c-d---..d-c-a---........f-f-g-h---g-f---h---i-h-g-f-----"},
-    {"Rock riff", SN_SOLO, 70, 0, "1-1.5-8-.8-5-1..1-1.5-8-..8-5-8."},
-    {"High hook", SN_LEADCLEAN, 80, 0, "h-.h-.f-h-.h-.i-h-.h-.f-d-----.."},
-    {"Fast notes", SN_LEADCLEAN, 60, 0, "1358531513585853"},
-    {"Dark song", SN_LEADCLEAN, 100, 0, "a-------e---d---c-------b-------a-------c---d---d-----------...."},
-    {"Synth hero", SN_SYNTH, 80, 0, "1---5---8--5--8-1---5---8-------"},
-    {"Siren", SN_SIREN, 100, 0, "f-------h-------g-------d-------"},
-    {"Small talk", SN_LEADCLEAN, 60, 0, "f.f.....h.f.....................d.d.....f.d....................."},
-    {"Snake", SN_BUZZ, 80, 0, "a-b-c-b-a-.a-.b-c-d-e-d-c-.b-.a."},
-    {"Bee", SN_BUZZ, 60, 0, "aba.aba.cbc.dcb.aba.aba.dcd.edc."},
-    {"Slow burn", SN_SOLO, 96, 0, "F-----------d-c-A-------....c-d-F-------h---f---D---c---a-------"},
-    {"Blues guitar", SN_BLUES, 88, 0, "....c-d-F---e-d-c---a-------..a-....c-d-F---h-f-i---h-f-e-d-c-a-"},
-    {"Neon lead", SN_NEONLEAD, 100, 0, "f-----e---d-----c-----d---e-----h-----g---f-----e-----d---c-----"},
-    {"Sing along", SN_LALA, 84, 0, "f-f-g-h---g-f---d---f-----------f-f-g-h---i-h---g---f-----------"},
-    {"Scream", SN_SCREAM, 84, 0, "F-F-F-..d-F-d-c-A-..a-c-D-------F-F-F-..h-F-d-c-K-------h-f-d-.."},
-    {"Surf twang", SN_SURFLEAD, 80, 0, "eeeeffffeeeeeeeeddddeeeeddddddddccccddddccccccccbbbbccccbbbbdddd"},
-    {"Wah wah", SN_WAH, 60, 0, "1..1.7.8..5.7...1..1.7.8..8.7.5."},
-    {"UFO", SN_UFO, 100, 0, "h-----------------------i-------d---------------g-------h-------"},
-    {"Bells", SN_BELLS, 100, 0, "h-----i-----k---j-----h---------f-----h-----i---h---------------"},
+    {"Off", SN_SOLO, 80, 0, "................", 0, "................"},
+    {"Guitar solo", SN_SOLO, 92, 0, "f---e-d-c-d---..d-c-a---........f-f-g-h---g-f---h---i-h-g-f-----", 0,
+     "f---e-d-c-d---..f-g-h-----......k---i-h-i-h-g-f-d---f---a-------"},
+    {"Rock riff", SN_SOLO, 70, 0, "1-1.5-8-.8-5-1..1-1.5-8-..8-5-8.", 0,
+     "1-1.5-8-.8-5-1..1-1.8-5-..5-8-5.1-1.5-8-.8-5-8..8-5-3-1-5-3-1---"},
+    {"High hook", SN_LEADCLEAN, 80, 0, "h-.h-.f-h-.h-.i-h-.h-.f-d-----..", 0,
+     "h-.h-.f-h-.h-.i-k-.k-.i-h-----..h-.h-.f-h-.h-.i-f-.f-.d-f-------"},
+    {"Fast notes", SN_LEADCLEAN, 60, 0, "1358531513585853", 0,
+     "1358531513585853853185318531585313585315135858531313535358588---"},
+    {"Dark song", SN_LEADCLEAN, 100, 0, "a-------e---d---c-------b-------a-------c---d---d-----------....", 0,
+     "a-------e---f---g-------e-------d-------c---b---a-----------...."},
+    {"Synth hero", SN_SYNTH, 80, 0, "1---5---8--5--8-1---5---8-------", 0,
+     "1---5---8--5--8-3---5---8-------8---5---3--5--3-1-------5---8---"},
+    {"Siren", SN_SIREN, 100, 0, "f-------h-------g-------d-------", 0,
+     "f-------h-------k-------i-------h-------f-------d-------f-------"},
+    {"Small talk", SN_LEADCLEAN, 60, 0, "f.f.....h.f.....................d.d.....f.d.....................", 0,
+     "f.f.....h.f.....................h.h.....i.k.........h.f........."},
+    {"Snake", SN_BUZZ, 80, 0, "a-b-c-b-a-.a-.b-c-d-e-d-c-.b-.a.", 0,
+     "a-b-c-b-a-.a-.b-c-d-e-f-g-.f-.e-d-e-d-c-b-.b-.c-d-c-b-c-a-----.."},
+    {"Bee", SN_BUZZ, 60, 0, "aba.aba.cbc.dcb.aba.aba.dcd.edc.", 0,
+     "aba.aba.cbc.dcb.efe.efe.gfe.fed.aba.aba.cbc.dcb.fed.edc.dcb.a..."},
+    {"Slow burn", SN_SOLO, 96, 0, "F-----------d-c-A-------....c-d-F-------h---f---D---c---a-------", 0,
+     "F-----------d-c-A-------....f-h-K-------i---h---F---d---f-------"},
+    {"Blues guitar", SN_BLUES, 88, 0, "....c-d-F---e-d-c---a-------..a-....c-d-F---h-f-i---h-f-e-d-c-a-", 0,
+     "....c-d-F---e-d-c---a-------..a-....f-h-K---i-h-f-h-f-d-c---a---"},
+    {"Neon lead", SN_NEONLEAD, 100, 0, "f-----e---d-----c-----d---e-----h-----g---f-----e-----d---c-----", 0,
+     "f-----e---d-----c-----d---e-----f-----g---h-----k-----i---h-----"},
+    {"Sing along", SN_LALA, 84, 0, "f-f-g-h---g-f---d---f-----------f-f-g-h---i-h---g---f-----------", 0,
+     "f-f-g-h---g-f---h---i-----------k-k-i-h---g-h---f---d---f-------"},
+    {"Scream", SN_SCREAM, 84, 0, "F-F-F-..d-F-d-c-A-..a-c-D-------F-F-F-..h-F-d-c-K-------h-f-d-..", 0,
+     "F-F-F-..d-F-d-c-A-..a-c-F-------H-H-H-..i-H-f-d-F-d-c-..A-------"},
+    {"Surf twang", SN_SURFLEAD, 80, 0, "eeeeffffeeeeeeeeddddeeeeddddddddccccddddccccccccbbbbccccbbbbdddd", 0,
+     "eeeeffffeeeeeeeegggghhhhggggggggffffeeeeddddccccbbbbccccddddeeee"},
+    {"Wah wah", SN_WAH, 60, 0, "1..1.7.8..5.7...1..1.7.8..8.7.5.", 0,
+     "1..1.7.8..5.7...1..1.8.7..5.3.1.1..1.7.8..5.7...8.8.7.5.7.5.3.1."},
+    {"UFO", SN_UFO, 100, 0, "h-----------------------i-------d---------------g-------h-------", 0,
+     "h---------------k-------i-------g---------------f-------d-------"},
+    {"Bells", SN_BELLS, 100, 0, "h-----i-----k---j-----h---------f-----h-----i---h---------------", 0,
+     "h-----i-----k---m-----k---------i-----h-----g---f---------------"},
 };
 
 /* one-bar drum fills, taken in turn (the FX button) */
@@ -298,6 +356,15 @@ static const stj_mood_t STJ_MOOD[] = {
      {{8, 9, 7}, {4, 7, 12}, {9, 10, 6}, {13, 5, 7}}, 0},
 };
 #define STJ_NMOOD NELEM(STJ_MOOD)
+/* .. and three more beats for each mood. The Beat menu has a mood's seven first, then all the others */
+static const uint8_t STJ_MORE[STJ_NMOOD][3] = {
+    {20, 12, 28}, {21, 26, 10}, {22, 29, 17}, {23, 28, 16}, {24, 20, 8}, {25, 6, 18},
+    {26, 21, 15}, {27, 3, 17}, {28, 22, 2}, {29, 22, 15}, {30, 27, 13}, {31, 21, 10}};
+#define STJ_SUIT 7u
+static uint32_t stj_suit(uint32_t m, uint32_t i)      /* the i-th beat that suits mood m, 0..6: its own, the new one, the rest */
+{
+    return i == 0u ? STJ_MOOD[m].pick[0] : i == 1u ? STJ_MORE[m][0] : i < 5u ? STJ_MOOD[m].suits[0][i - 2u] : STJ_MORE[m][i - 4u];
+}
 /* below the line in the Chords and Lead menus: one more choice, the arpeggio. It keeps the sound that was there; which
  * way it goes and how fast is the ARP button's (stj_rq.arp, .speed) */
 enum { ARP_UP, ARP_DOWN, ARP_WAVE, ARP_SKIP, ARP_RANDOM, ARP_N };
