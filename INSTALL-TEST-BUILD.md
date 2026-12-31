@@ -10,6 +10,8 @@ You need a computer with **Chrome or Edge** and a **USB data cable** plugged str
 
 ## If something goes wrong
 
+- **No FM-1 found.** Is it switched on? Use a cable that carries data, plug it straight into the computer and close other music programs. Still nothing? Try another USB socket. Then restart the computer and try again.
+- **"Which one is your FM-1?"** Your computer gives the FM-1 another name than most do. Click the one that is your FM-1. Not sure? Unplug it and see which name goes away, then plug it in again. Nothing is sent to a device before you click it.
 - **The number stands still.** It shows what the FM-1 really does. After 20 seconds without a sign from it the page offers **Try again**. If that doesn't help, unplug the FM-1, plug it in again and press **Try again**.
 - **To report it:** open *Technical log* at the bottom of the page, press **Copy log** and paste it into your message.
 - **The install was cut off.** Plug the cable back in, open the page again and press Install. It finishes the job.
@@ -24,5 +26,5 @@ Every change is also built as a file of its own, before it reaches the page abov
 
 1. Sign in to GitHub and open the repository's [Actions tab](https://github.com/thsim42/stjerna-fm/actions/workflows/build.yml).
 2. Click the **build** run you want, with a green tick.
-3. Scroll down to **Artifacts** and click **stjerna-fm-0.4-xxxxxxx** (the version, then the code of the build). Builds are kept for 30 days.
-4. Unzip the download and double-click `install-stjerna-fm-0.4-xxxxxxx.html`: the same installer, with that build inside it. If it doesn't open in Chrome or Edge, drag it onto a Chrome or Edge window.
+3. Scroll down to **Artifacts** and click **stjerna-fm-0.5-xxxxxxx** (the version, then the code of the build). Builds are kept for 30 days.
+4. Unzip the download and double-click `install-stjerna-fm-0.5-xxxxxxx.html`: the same installer, with that build inside it. If it doesn't open in Chrome or Edge, drag it onto a Chrome or Edge window.

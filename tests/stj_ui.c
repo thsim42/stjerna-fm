@@ -179,6 +179,9 @@ int main(int argc, char **argv)
         press(B_FX);
         check(".. and no mark", !sv_bank.mark[21]);
         turn(EN_PRESET, -60);
+        sv_bank.mark[4] = SV_STAR; sv_bank.mark[8] = SV_NEVER; ms(2000); shot("guide-list");
+        turn(EN_PRESET, 1); ms(100); shot("1g-marks");
+        sv_bank.mark[4] = sv_bank.mark[8] = 0; turn(EN_PRESET, -5);
     }
     /* what starts by itself */
     for (i = 0; i < 400u; i++) for (k = 0, was = 0; k < 1u; k++) {
